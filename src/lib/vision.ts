@@ -1,5 +1,5 @@
 // Network layer for photo analysis (Gemini free tier, user's own key). Pure logic lives in photo.ts.
-import { BUILTIN_BACKEND, PROXY_KEY, chooseAiRoute, getAccessToken, sendAiWithRetry } from './backend';
+import { BUILTIN_BACKEND, PROXY_KEY, chooseAiRoute, getAccessToken, sendAi, sendAiWithRetry } from './backend';
 import { LabelRead, buildLabelRequest, parseLabelResponse } from './label';
 import { MenuDish, buildMenuRequest, parseMenuResponse } from './menu';
 import { MICRO_SCHEMA, MicroRow, buildMicroPrompt, parseMicro } from './micro';
@@ -12,6 +12,22 @@ import { MODELS, PHOTO_MODELS, RawItem, buildRequest, parseResponse } from './ph
 export async function callGemini(key: string, body: unknown): Promise<{ status: number; json: any }> {
   const route = key === PROXY_KEY ? chooseAiRoute({ backend: BUILTIN_BACKEND, directKey: '' }) : chooseAiRoute({ backend: null, directKey: key });
   return (await sendAiWithRetry(route, body, getAccessToken, (url, init) => fetch(url, init))) as { status: number; json: any };
+}
+
+/** One try with no waiting and no repeat: for photos, where it is quicker to ask the next model than to wait for a busy one. */
+export async function callGeminiOnce(key: string, body: unknown): Promise<{ status: number; json: any }> {
+  const route = key === PROXY_KEY ? chooseAiRoute({ backend: BUILTIN_BACKEND, directKey: '' }) : chooseAiRoute({ backend: null, directKey: key });
+  return (await sendAi(route, body, getAccessToken, (url, init) => fetch(url, init))) as { status: number; json: any };
+}
+
+/** `call`, but answered with a "too slow" result after `ms`, so another model can be tried. */
+export function withTimeout(call: Promise<{ status: number; json: any }>, ms: number): Promise<{ status: number; json: any }> {
+  if (!(ms > 0)) return call;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const slow = new Promise<{ status: number; json: any }>((resolve) => {
+    timer = setTimeout(() => resolve({ status: 503, json: { error: { message: 'The AI took too long to answer.' } } }), ms);
+  });
+  return Promise.race([call, slow]).finally(() => clearTimeout(timer));
 }
 
 const apiMessage = (json: any) => (json?.error?.message ? String(json.error.message).slice(0, 200) : '');
@@ -99,13 +115,14 @@ export async function askJson(
   call: (body: unknown) => Promise<{ status: number; json: any }> = (b) => callGemini(key, b),
   models: string[] = MODELS,
   extra: object = {},
+  timeoutMs = 0,
 ): Promise<any> {
   let lastErr: Error | null = null;
   for (const model of models) {
     const body = { model, input, response_format: { type: 'text', mime_type: 'application/json', schema } };
-    let { status, json } = await call({ ...body, ...extra });
+    let { status, json } = await withTimeout(call({ ...body, ...extra }), timeoutMs);
     // a model that does not know a speed setting is simply asked again without it
-    if (status === 400 && /thinking|generation_config/i.test(apiMessage(json))) ({ status, json } = await call(body));
+    if (status === 400 && /thinking|generation_config/i.test(apiMessage(json))) ({ status, json } = await withTimeout(call(body), timeoutMs));
     if (status === 200) {
       const text = ((json?.steps ?? []) as any[])
         .filter((s) => s.type === 'model_output')

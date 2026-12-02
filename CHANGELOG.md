@@ -1,6 +1,7 @@
 # Changelog
 
 ## 7.0.4 update — Typed meals, supplement schedules, permissions (2026-11-11)
+- **Photo logging is much faster again:** the model asked first for photos had become very slow (measured at 30 to 60 seconds), so photos now go to the quicker model first (about 5 to 6 seconds in the same test). A model that has not answered in 20 seconds is left and the next one is asked.
 - **Your own exercises:** in Activity → Log a session, tap + Add my own, type the name (Badminton, Yoga, anything), and it is remembered as a button next time. In workouts, Add your own exercise is now a clear button at the top of the list.
 - **Today is lighter:** the numbers show at once instead of counting up, and the macro bars slide on the phone's animation thread, so the screen is no longer re-drawn many times a second.
 - **Orb without the motion sensor:** the tilt (and drag to tilt) is gone, and its movement now runs on the phone's animation thread, so it stays smooth.

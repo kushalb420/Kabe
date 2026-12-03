@@ -1,6 +1,7 @@
 import { Ionicons } from './Ionicons';
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { OwnExercise } from './OwnExercise';
 import { Pressable } from './Pressable';
 import type { Routine } from '../store/kabe';
 import { useKabe } from '../store/kabe';
@@ -50,6 +51,13 @@ export function SplitBuilder({ routine, onDone }: { routine?: Routine; onDone: (
           <Text style={styles.sub}>{m.muscle}</Text>
         </Pressable>
       ))}
+      <OwnExercise
+        query={q}
+        onAdd={(ex) => {
+          setPicked((p) => (p.some((x) => x.exerciseId === ex.id) ? p : [...p, { exerciseId: ex.id, name: ex.name, sets: 3 }]));
+          setQ('');
+        }}
+      />
       <Button title={t('common.save')} icon="checkmark" onPress={save} disabled={!name.trim() || picked.length === 0} />
       <Button title={t('common.cancel')} variant="ghost" onPress={onDone} />
     </Card>

@@ -5,7 +5,8 @@ import { Pressable } from '../src/components/Pressable';
 import { Dots } from '../src/components/Dots';
 import { Text, TextInput } from '../src/components/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button } from '../src/components/ui';
+import { OnSurface } from '../src/components/Surface';
+import { OwnExercise } from '../src/components/OwnExercise';
 import { MUSCLES, Muscle } from '../src/data/exercises';
 import { useKabe } from '../src/store/kabe';
 import type { Key } from '../src/i18n';
@@ -16,7 +17,7 @@ import { goBack } from '../src/lib/nav';
 export default function PickExercise() {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
-  const { allExercises, addExerciseToActive, addCustomExercise } = useKabe();
+  const { allExercises, addExerciseToActive } = useKabe();
   const { t } = useT();
   const muscleName = (m: string) => t(`muscle.${m}` as Key);
   // custom equipment names or older data fall back to the stored text
@@ -24,18 +25,11 @@ export default function PickExercise() {
   const insets = useSafeAreaInsets();
   const [q, setQ] = useState('');
   const [muscle, setMuscle] = useState<Muscle | null>(null);
-  const [showOwn, setShowOwn] = useState(false);
-  const [ownName, setOwnName] = useState('');
-  const [customMuscle, setCustomMuscle] = useState<Muscle>('Full body');
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
     return allExercises.filter((x) => (!muscle || x.muscle === muscle) && (!s || x.name.toLowerCase().includes(s)));
   }, [q, muscle, allExercises]);
-
-  const name = (ownName.trim() || q.trim());
-  const noExactMatch = name.length > 1 && !allExercises.some((x) => x.name.toLowerCase() === name.toLowerCase());
-  const formOpen = showOwn || (q.trim().length > 1 && noExactMatch);
 
   return (
     <View style={[styles.wrap, { paddingTop: Math.max(insets.top, 16) }]}>
@@ -46,10 +40,12 @@ export default function PickExercise() {
           <Ionicons name="close" size={26} color={colors.ink} />
         </Pressable>
       </View>
-      <View style={styles.search}>
-        <Ionicons name="search" size={18} color={colors.inkSoft} />
-        <TextInput value={q} onChangeText={setQ} placeholder={t('pick.search')} placeholderTextColor={colors.inkSoft} style={{ flex: 1, paddingVertical: 12, fontSize: 15, color: colors.ink }} />
-      </View>
+      <OnSurface>
+        <View style={styles.search}>
+          <Ionicons name="search" size={18} color={colors.inkSoft} />
+          <TextInput value={q} onChangeText={setQ} placeholder={t('pick.search')} placeholderTextColor={colors.inkSoft} style={{ flex: 1, paddingVertical: 12, fontSize: 15, color: colors.ink }} />
+        </View>
+      </OnSurface>
       <View style={styles.chips}>
         {MUSCLES.map((m) => (
           <Pressable key={m} onPress={() => setMuscle(muscle === m ? null : m)} style={[styles.chip, muscle === m && styles.chipOn]}>
@@ -63,31 +59,15 @@ export default function PickExercise() {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 40 }}
         ListHeaderComponent={
-          !formOpen ? (
-            <View style={styles.custom}>
-              <Button title={t('pick.addOwn')} icon="add-circle" onPress={() => setShowOwn(true)} />
-            </View>
-          ) : (
-            <View style={styles.custom}>
-              <TextInput value={ownName || q} onChangeText={setOwnName} placeholder={t('pick.ownName')} placeholderTextColor={colors.inkSoft} style={{ paddingVertical: 10, fontSize: 15, color: colors.ink, borderBottomWidth: 1, borderBottomColor: colors.line }} />
-              <Text style={styles.itemName}>{t('pick.addCustom', { name: (ownName || q).trim() })}</Text>
-              <View style={styles.chips}>
-                {MUSCLES.map((m) => (
-                  <Pressable key={m} onPress={() => setCustomMuscle(m)} style={[styles.chip, customMuscle === m && styles.chipOn]}>
-                    <Text style={[styles.chipText, customMuscle === m && { color: colors.onPrimary }]}>{muscleName(m)}</Text>
-                  </Pressable>
-                ))}
-              </View>
-              <Button
-                title={t('pick.create')}
-                disabled={!(ownName || q).trim()}
-                onPress={() => {
-                  addExerciseToActive(addCustomExercise((ownName || q).trim(), customMuscle));
-                  goBack();
-                }}
-              />
-            </View>
-          )
+          <View style={styles.custom}>
+            <OwnExercise
+              query={q}
+              onAdd={(ex) => {
+                addExerciseToActive(ex);
+                goBack();
+              }}
+            />
+          </View>
         }
         renderItem={({ item }) => (
           <Pressable
@@ -121,5 +101,5 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   item: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
   itemName: { fontSize: 15, fontWeight: '600', color: colors.ink },
   itemSub: { fontSize: 12, color: colors.inkSoft, marginTop: 2 },
-  custom: { gap: 10, paddingVertical: 12 }, // same side margins as the exercise rows below
+  custom: { paddingVertical: 12 }, // same side margins as the exercise rows below
 });

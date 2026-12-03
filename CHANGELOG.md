@@ -1,6 +1,7 @@
 # Changelog
 
 ## 7.0.4 update — Typed meals, supplement schedules, permissions (2026-11-11)
+- Reorder a split: when creating or editing one, drag the ≡ handle beside an exercise up or down. Workouts started from the split follow the new order.
 - Progress inside each split: tap Progress under a split to see, for every exercise, your latest best set, how the weight and reps changed since your first session, and small bars of recent sessions. Tap an exercise to see every set by date.
 - Workouts: add any exercise of your own, both during a workout and while building your own split, even when it is not in the list.
 - **A busy AI no longer stops a photo scan:** Kabe now tries several free models in turn, each with a time limit, and goes round again after a short pause. If they are all busy, the photo is kept, Kabe tries again by itself (3 times, 15 seconds apart), and you can add the foods yourself from the built-in list, which needs no AI. The same model fallback is used for menus, labels, voice and typed meals.

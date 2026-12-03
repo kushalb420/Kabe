@@ -10,6 +10,8 @@ export const v17 = part({
     'split.first': 'First session',
     'split.same': 'No change',
     'split.notDone': 'Not done yet',
+    'split.reorderHint': 'Drag ≡ to change the order.',
+    'split.drag': 'Drag to move {name}',
   },
   hi: {
     'split.progress': 'प्रगति',
@@ -19,6 +21,8 @@ export const v17 = part({
     'split.first': 'पहला सेशन',
     'split.same': 'कोई बदलाव नहीं',
     'split.notDone': 'अभी नहीं किया',
+    'split.reorderHint': 'क्रम बदलने के लिए ≡ को खींचें।',
+    'split.drag': '{name} को खिसकाने के लिए खींचें',
   },
   te: {
     'split.progress': 'పురోగతి',
@@ -28,6 +32,8 @@ export const v17 = part({
     'split.first': 'మొదటి సెషన్',
     'split.same': 'మార్పు లేదు',
     'split.notDone': 'ఇంకా చేయలేదు',
+    'split.reorderHint': 'క్రమం మార్చడానికి ≡ ని లాగండి.',
+    'split.drag': '{name} ని కదిలించడానికి లాగండి',
   },
   ta: {
     'split.progress': 'முன்னேற்றம்',
@@ -37,5 +43,7 @@ export const v17 = part({
     'split.first': 'முதல் அமர்வு',
     'split.same': 'மாற்றம் இல்லை',
     'split.notDone': 'இன்னும் செய்யவில்லை',
+    'split.reorderHint': 'வரிசையை மாற்ற ≡ ஐ இழுக்கவும்.',
+    'split.drag': '{name} ஐ நகர்த்த இழுக்கவும்',
   },
 });

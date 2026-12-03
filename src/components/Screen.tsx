@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ScrollLock } from '../lib/scrollLock';
 import { useColors, useThemedStyles, type Colors } from '../theme';
 import { Dots } from './Dots';
 import { StaggerProvider } from './Motion';
@@ -25,11 +26,13 @@ export function Screen({
   const styles = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const [y] = useState(() => new Animated.Value(0)); // scroll position drives the title: it drifts up slower and fades
+  const [locked, setLocked] = useState(false); // something is being dragged
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
     <Dots />
     <Animated.ScrollView
       style={{ flex: 1 }}
+      scrollEnabled={!locked}
       scrollEventThrottle={16}
       onScroll={Animated.event([{ nativeEvent: { contentOffset: { y } } }], { useNativeDriver: true })}
       contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 18, paddingBottom: 40, gap: 16 }}
@@ -55,7 +58,9 @@ export function Screen({
           </>
         )}
       </Animated.View>
-      <StaggerProvider>{children}</StaggerProvider>
+      <ScrollLock.Provider value={setLocked}>
+        <StaggerProvider>{children}</StaggerProvider>
+      </ScrollLock.Provider>
     </Animated.ScrollView>
     </View>
   );

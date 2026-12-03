@@ -1,6 +1,7 @@
 import { Ionicons } from './Ionicons';
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
+import { DragList } from './DragList';
 import { OwnExercise } from './OwnExercise';
 import { Pressable } from './Pressable';
 import type { Routine } from '../store/kabe';
@@ -35,15 +36,18 @@ export function SplitBuilder({ routine, onDone }: { routine?: Routine; onDone: (
     <Card style={{ gap: 10 }}>
       <Text style={styles.h2}>{routine ? t('split.edit') : t('split.new')}</Text>
       <TextInput value={name} onChangeText={setName} placeholder={t('split.name')} placeholderTextColor={colors.inkSoft} style={styles.input} />
-      {picked.map((p) => (
-        <View key={p.exerciseId} style={styles.row}>
-          <Text style={[styles.name, { flex: 1 }]} numberOfLines={1}>{p.name}</Text>
-          <Pressable onPress={() => setSets(p.exerciseId, -1)} hitSlop={8}><Ionicons name="remove-circle-outline" size={24} color={colors.primary} /></Pressable>
-          <Text style={styles.sets}>{t('split.sets', { n: p.sets })}</Text>
-          <Pressable onPress={() => setSets(p.exerciseId, 1)} hitSlop={8}><Ionicons name="add-circle-outline" size={24} color={colors.primary} /></Pressable>
-          <Pressable onPress={() => setPicked((x) => x.filter((y) => y.exerciseId !== p.exerciseId))} hitSlop={8}><Ionicons name="close-circle-outline" size={22} color={colors.inkSoft} /></Pressable>
-        </View>
-      ))}
+      {picked.length > 1 ? <Text style={styles.sub}>{t('split.reorderHint')}</Text> : null}
+      <DragList items={picked} keyOf={(p) => p.exerciseId} label={(p) => t('split.drag', { name: p.name })} onReorder={setPicked}>
+        {(p) => (
+          <>
+            <Text style={[styles.name, { flex: 1 }]} numberOfLines={2}>{p.name}</Text>
+            <Pressable onPress={() => setSets(p.exerciseId, -1)} hitSlop={8}><Ionicons name="remove-circle-outline" size={24} color={colors.primary} /></Pressable>
+            <Text style={styles.sets}>{t('split.sets', { n: p.sets })}</Text>
+            <Pressable onPress={() => setSets(p.exerciseId, 1)} hitSlop={8}><Ionicons name="add-circle-outline" size={24} color={colors.primary} /></Pressable>
+            <Pressable onPress={() => setPicked((x) => x.filter((y) => y.exerciseId !== p.exerciseId))} hitSlop={8}><Ionicons name="close-circle-outline" size={22} color={colors.inkSoft} /></Pressable>
+          </>
+        )}
+      </DragList>
       <TextInput value={q} onChangeText={setQ} placeholder={t('split.search')} placeholderTextColor={colors.inkSoft} style={styles.input} />
       {matches.map((m) => (
         <Pressable key={m.id} style={styles.row} disabled={has(m.id)} onPress={() => { setPicked((p) => [...p, { exerciseId: m.id, name: m.name, sets: 3 }]); setQ(''); }}>

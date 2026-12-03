@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { EXERCISES } from '../src/data/exercises';
 import { Workout, est1RM, fmtDuration, lastSets, records, suggestNext, workoutVolume } from '../src/lib/workout';
+import { dropIndex, move, shiftFor } from '../src/lib/reorder';
 import { changeSinceFirst, splitProgress } from '../src/lib/splitProgress';
 
 assert.equal(new Set(EXERCISES.map((x) => x.id)).size, EXERCISES.length, 'duplicate exercise ids');
@@ -57,5 +58,14 @@ assert.equal(prog.sessions, 2);
 assert.deepEqual(prog.exercises.map((e) => e.points.length), [2, 0]);
 assert.deepEqual(changeSinceFirst(prog.exercises[0].points), { weight: 5, reps: -1, direction: 'up' });
 assert.equal(changeSinceFirst(prog.exercises[0].points.slice(0, 1)), null);
+
+// dragging rows into another order
+assert.deepEqual(move(['a', 'b', 'c'], 0, 2), ['b', 'c', 'a']);
+assert.deepEqual(move(['a', 'b', 'c'], 2, 0), ['c', 'a', 'b']);
+assert.equal(dropIndex(0, 74, 50, 3), 1);
+assert.equal(dropIndex(1, -500, 50, 3), 0);
+assert.equal(dropIndex(1, 500, 50, 3), 2);
+assert.deepEqual([0, 1, 2].map((i) => shiftFor(i, 0, 2, 50)), [0, -50, -50]);
+assert.deepEqual([0, 1, 2].map((i) => shiftFor(i, 2, 0, 50)), [50, 50, 0]);
 
 console.log(`Workout tests passed (${EXERCISES.length} exercises).`);

@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Key } from '../i18n';
 import { useT } from '../i18n/useT';
 import { Command, parseCommand } from '../lib/commands';
-import { MealItem, foodFromItem, isMeasure, itemGrams, itemNutrients, mealTotals, setCount, setGrams, setNutrient, stepFor } from '../lib/gemFood';
+import { MealItem, foodFromItem, isMeasure, itemGrams, itemNutrients, mealTotals, setCount, setGrams, setNutrient, itemFromFood, stepFor } from '../lib/gemFood';
 import { MealResult, analyzeMealAudio, analyzeMealPhoto, analyzeMealTextSmart, refineItem, swapItem } from '../lib/mealAi';
 import { FoodMemory, learnFoods } from '../lib/foodMemory';
 import { loadFoodMemory, saveFoodMemory } from '../lib/foodMemoryStore';
@@ -24,6 +24,9 @@ import { MEALS, MealType, useKabe } from '../store/kabe';
 import { useTracker } from '../store/tracker';
 import { BORDER, radius, useColors, useThemedStyles, type Colors } from '../theme';
 import { Calculating } from './Calculating';
+import { FoodPicker } from './FoodPicker';
+import { isPassing } from '../lib/aiRun';
+import type { Food } from '../data/foods';
 import { NumBox } from './NumBox';
 import { WebCamera } from './WebCamera';
 import { Dots } from './Dots';
@@ -33,6 +36,10 @@ import { Button, Card } from './ui';
 import { goBack, goHome } from '../lib/nav';
 import { ensurePermission, explainPermission } from '../lib/permissions';
 import { useDiscardPhoto } from '../lib/photoCache';
+
+/** A busy AI is asked again this many times by itself, this many seconds apart. */
+const MAX_AUTO_TRIES = 3;
+const RETRY_SECONDS = 15;
 
 type Stage = 'idle' | 'recording' | 'describe' | 'calculating' | 'review' | 'command';
 type Mode = 'text' | 'photo' | 'voice';
@@ -62,6 +69,8 @@ export function LogFlow({ mode, embedded }: { mode: Mode; embedded?: boolean }) 
   const [photoNote, setPhotoNote] = useState(''); // what the person says about the photo before it is scanned
   const [gramText, setGramText] = useState<Record<string, string>>({}); // what is being typed in an item's grams box, so it can be cleared or zeroed
   const [editing, setEditing] = useState<Record<string, boolean>>({}); // which items are showing their nutrition boxes
+  const [waiting, setWaiting] = useState<{ secs: number; tries: number } | null>(null); // the AI was busy: counting down to the next try
+  const [manual, setManual] = useState(false); // adding the plate's foods by search instead
   const [swapping, setSwapping] = useState<Record<string, string | undefined>>({}); // 'Change food' box per item (undefined = closed)
   const [swapBusy, setSwapBusy] = useState<string | null>(null);
   const portions = useRef<PortionMemory>({}); // Kabe's own memory of the person's usual amounts (no AI)
@@ -152,17 +161,44 @@ export function LogFlow({ mode, embedded }: { mode: Mode; embedded?: boolean }) 
     setStage('describe'); // the picture is shown first; the person can say what they are having, then scan
   };
 
-  /** Scan the picture that was chosen, together with what the person wrote about it. */
-  const scanPending = async () => {
+  /** Scan the picture that was chosen, together with what the person wrote about it. A busy AI is retried by itself. */
+  const scanPending = async (tries = 0) => {
     if (!pending) return;
     setError('');
+    setWaiting(null);
+    setManual(false);
     setStage('calculating');
     try {
       finish(await analyzeMealPhoto(geminiKey, pending.base64, pending.mime, undefined, photoNote), 'photo', photoNote);
     } catch (e) {
-      setError(friendly(e));
+      const message = e instanceof Error ? e.message : '';
+      if (isPassing(message)) setWaiting({ secs: tries < MAX_AUTO_TRIES ? RETRY_SECONDS : 0, tries: tries + 1 });
+      else setError(friendly(e));
       setStage('describe');
     }
+  };
+
+  // the countdown to the next automatic try
+  const retry = useRef(scanPending);
+  useEffect(() => {
+    retry.current = scanPending;
+  });
+  useEffect(() => {
+    if (!waiting || waiting.secs <= 0 || manual || stage !== 'describe') return;
+    const timer = setTimeout(() => {
+      if (waiting.secs > 1) setWaiting({ ...waiting, secs: waiting.secs - 1 });
+      else void retry.current(waiting.tries);
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [waiting, manual, stage]);
+
+  /** A food picked by search (no AI): it joins the list, where its amount and nutrition can be changed. */
+  const addPicked = (f: Food) => {
+    setItems((l) => [...(stage === 'review' ? l : []), itemFromFood(f)]);
+    setSource('photo');
+    setWaiting(null);
+    setManual(false);
+    setStage('review');
   };
 
   const fromPhoto = async (src: 'camera' | 'library') => {
@@ -309,6 +345,8 @@ export function LogFlow({ mode, embedded }: { mode: Mode; embedded?: boolean }) 
     setPhotoNote('');
     setUri(null);
     setPending(null);
+    setWaiting(null);
+    setManual(false);
     setError('');
     setCmd(null);
     setCmdDone(false);
@@ -391,7 +429,23 @@ export function LogFlow({ mode, embedded }: { mode: Mode; embedded?: boolean }) 
             <Text style={styles.sub}>{t('log.describeHint')}</Text>
             <TextInput value={photoNote} onChangeText={setPhotoNote} placeholder={t('log.photoNotePh')} placeholderTextColor={colors.inkSoft} maxLength={300} multiline style={[styles.input, { minHeight: 80, textAlignVertical: 'top' }]} />
             <Text style={styles.sub}>{t('log.sizeTip')}</Text>
-            <Button title={t('log.scanPhoto')} icon="sparkles" disabled={!ready || !pending} onPress={() => void scanPending()} />
+            {waiting ? (
+              <View style={{ gap: 8 }}>
+                <Text style={styles.h2}>{t('log.busyTitle')}</Text>
+                <Text style={styles.sub}>{waiting.secs > 0 && !manual ? t('log.busyWait', { s: waiting.secs }) : t('log.busyStop')}</Text>
+                <Button title={t('log.busyNow')} icon="refresh" disabled={!pending} onPress={() => void scanPending(waiting.tries)} />
+                {manual ? (
+                  <>
+                    <Text style={styles.sub}>{t('log.manualHint')}</Text>
+                    <FoodPicker initialQuery="" onPick={addPicked} />
+                  </>
+                ) : (
+                  <Button title={t('log.busyManual')} icon="search" variant="ghost" onPress={() => setManual(true)} />
+                )}
+              </View>
+            ) : (
+              <Button title={t('log.scanPhoto')} icon="sparkles" disabled={!ready || !pending} onPress={() => void scanPending()} />
+            )}
             <Button title={t('log.another')} icon="images" variant="ghost" onPress={reset} />
             {error ? <Text style={styles.err}>{error}</Text> : null}
           </Card>

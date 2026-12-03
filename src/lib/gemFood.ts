@@ -51,6 +51,12 @@ export type MealItem = {
 
 export const itemGrams = (it: MealItem): number => Math.round(it.count * it.unitGrams);
 
+/** A food from the built-in list (or the person's own) as a meal item, at its usual serving; works with no AI at all. */
+export function itemFromFood(f: Food): MealItem {
+  const per100: Per100 = { kcal: f.kcal, protein: f.protein, carbs: f.carbs, fat: f.fat, satFat: f.satFat ?? 0, sugar: f.sugar ?? 0, fiber: f.fiber ?? 0 };
+  return { id: `p${Date.now().toString(36)}-${f.id}`, name: f.name, unit: 'g', unitGrams: 1, count: f.servingG > 0 ? Math.round(f.servingG) : 100, note: '', stated: false, per100 };
+}
+
 /** The person's own number for one nutrient, for the amount chosen: stored per 100 g so it keeps scaling if the amount changes. */
 export function setNutrient(it: MealItem, key: NutrientKey, total: number): MealItem {
   const grams = itemGrams(it);

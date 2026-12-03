@@ -1,5 +1,6 @@
 // Network layer for photo analysis (Gemini free tier, user's own key). Pure logic lives in photo.ts.
 import { BUILTIN_BACKEND, PROXY_KEY, chooseAiRoute, getAccessToken, sendAi, sendAiWithRetry } from './backend';
+import { RunOptions, askModels } from './aiRun';
 import { LabelRead, buildLabelRequest, parseLabelResponse } from './label';
 import { MenuDish, buildMenuRequest, parseMenuResponse } from './menu';
 import { MICRO_SCHEMA, MicroRow, buildMicroPrompt, parseMicro } from './micro';
@@ -20,16 +21,6 @@ export async function callGeminiOnce(key: string, body: unknown): Promise<{ stat
   return (await sendAi(route, body, getAccessToken, (url, init) => fetch(url, init))) as { status: number; json: any };
 }
 
-/** `call`, but answered with a "too slow" result after `ms`, so another model can be tried. */
-export function withTimeout(call: Promise<{ status: number; json: any }>, ms: number): Promise<{ status: number; json: any }> {
-  if (!(ms > 0)) return call;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const slow = new Promise<{ status: number; json: any }>((resolve) => {
-    timer = setTimeout(() => resolve({ status: 503, json: { error: { message: 'The AI took too long to answer.' } } }), ms);
-  });
-  return Promise.race([call, slow]).finally(() => clearTimeout(timer));
-}
-
 const apiMessage = (json: any) => (json?.error?.message ? String(json.error.message).slice(0, 200) : '');
 
 export function friendlyError(status: number, json: any): Error {
@@ -41,111 +32,64 @@ export function friendlyError(status: number, json: any): Error {
   return new Error(`AI request failed (${status}). ${m}`.trim());
 }
 
-/** Send a plate photo; try each free model in turn if one isn't available. */
+/** The first usable answer from any model; see aiRun.ts for how busy and slow models are handled. */
+const run = <T,>(key: string, models: string[], body: (model: string) => unknown, read: (json: any) => T, options?: RunOptions) =>
+  askModels(models, (model) => callGeminiOnce(key, body(model)), read, friendlyError, options);
+
+/** Send a plate photo. */
 export async function analyzePlate(key: string, base64: string, mime: string, databaseNames: string[]): Promise<{ items: RawItem[]; notes: string }> {
-  let lastErr: Error | null = null;
-  for (const model of PHOTO_MODELS) {
-    const { status, json } = await callGemini(key, buildRequest(model, base64, mime, databaseNames));
-    if (status === 200) return parseResponse(json);
-    const err = friendlyError(status, json);
-    // a missing/unsupported model is worth trying the next one; anything else won't be fixed by switching
-    if (status === 404 || status === 503 || status === 429 || (status === 400 && /model/i.test(apiMessage(json)))) {
-      lastErr = err;
-      continue;
-    }
-    throw err;
-  }
-  throw lastErr ?? new Error('No free AI model was available.');
+  return run(key, PHOTO_MODELS, (model) => buildRequest(model, base64, mime, databaseNames), parseResponse);
 }
 
 /** Send a menu photo; the model only reads dish names and guesses serving sizes (no nutrition). */
 export async function readMenu(key: string, base64: string, mime: string): Promise<{ restaurant: string; dishes: MenuDish[] }> {
-  let lastErr: Error | null = null;
-  for (const model of MODELS) {
-    const { status, json } = await callGemini(key, buildMenuRequest(model, base64, mime));
-    if (status === 200) return parseMenuResponse(json);
-    const err = friendlyError(status, json);
-    if (status === 404 || status === 503 || (status === 400 && /model/i.test(apiMessage(json)))) {
-      lastErr = err;
-      continue;
-    }
-    throw err;
-  }
-  throw lastErr ?? new Error('No free AI model was available.');
+  return run(key, MODELS, (model) => buildMenuRequest(model, base64, mime), parseMenuResponse);
 }
 
 /** Work out what was eaten from a typed sentence or a short recording. Only names and amounts come back, never nutrition. */
 export async function understandMeal(key: string, input: { text: string } | { base64: string; mime: string }): Promise<ParsedMeal> {
-  let lastErr: Error | null = null;
-  for (const model of MODELS) {
-    const body = 'text' in input ? buildTextRequest(model, input.text) : buildAudioRequest(model, input.base64, input.mime);
-    const { status, json } = await callGemini(key, body);
-    if (status === 200) return parseSpeechResponse(json);
-    const err = friendlyError(status, json);
-    if (status === 404 || status === 503 || (status === 400 && /model/i.test(apiMessage(json)))) {
-      lastErr = err;
-      continue;
-    }
-    throw err;
-  }
-  throw lastErr ?? new Error('No free AI model was available.');
+  return run(key, MODELS, (model) => ('text' in input ? buildTextRequest(model, input.text) : buildAudioRequest(model, input.base64, input.mime)), parseSpeechResponse);
 }
 
 /** Send a photo of a nutrition label; the model only transcribes the printed numbers (null when unreadable). */
 export async function readLabel(key: string, base64: string, mime: string): Promise<LabelRead> {
-  let lastErr: Error | null = null;
-  for (const model of MODELS) {
-    const { status, json } = await callGemini(key, buildLabelRequest(model, base64, mime));
-    if (status === 200) return parseLabelResponse(json);
-    const err = friendlyError(status, json);
-    if (status === 404 || status === 503 || (status === 400 && /model/i.test(apiMessage(json)))) {
-      lastErr = err;
-      continue;
-    }
-    throw err;
-  }
-  throw lastErr ?? new Error('No free AI model was available.');
+  return run(key, MODELS, (model) => buildLabelRequest(model, base64, mime), parseLabelResponse);
 }
 
-/** Ask Gemini for a JSON answer matching `schema` (tries each free model). `call` is injectable for tests. */
+/** Ask Gemini for a JSON answer matching `schema`. `call` is injectable for tests. */
 export async function askJson(
   key: string,
   input: unknown,
   schema: object,
-  call: (body: unknown) => Promise<{ status: number; json: any }> = (b) => callGemini(key, b),
+  call: (body: unknown) => Promise<{ status: number; json: any }> = (b) => callGeminiOnce(key, b),
   models: string[] = MODELS,
   extra: object = {},
-  timeoutMs = 0,
+  timeoutMs = 30000,
 ): Promise<any> {
-  let lastErr: Error | null = null;
-  for (const model of models) {
+  const send = async (model: string) => {
     const body = { model, input, response_format: { type: 'text', mime_type: 'application/json', schema } };
-    let { status, json } = await withTimeout(call({ ...body, ...extra }), timeoutMs);
+    const first = await call({ ...body, ...extra });
     // a model that does not know a speed setting is simply asked again without it
-    if (status === 400 && /thinking|generation_config/i.test(apiMessage(json))) ({ status, json } = await withTimeout(call(body), timeoutMs));
-    if (status === 200) {
-      const text = ((json?.steps ?? []) as any[])
-        .filter((s) => s.type === 'model_output')
-        .flatMap((s) => s.content ?? [])
-        .filter((c: any) => c.type === 'text' && typeof c.text === 'string')
-        .map((c: any) => c.text as string)
-        .join('')
-        .trim()
-        .replace(/^```(?:json)?\s*|\s*```$/g, '');
-      try {
-        return JSON.parse(text);
-      } catch {
-        throw new Error('The AI answer was not valid JSON.');
-      }
-    }
-    const err = friendlyError(status, json);
-    if (status === 404 || status === 503 || status === 429 || (status === 400 && /model/i.test(apiMessage(json)))) {
-      lastErr = err;
-      continue;
-    }
-    throw err;
+    return first.status === 400 && /thinking|generation_config/i.test(apiMessage(first.json)) ? call(body) : first;
+  };
+  return askModels(models, send, readJsonAnswer, friendlyError, { timeoutMs });
+}
+
+/** The JSON inside an answer; throws when there is none. */
+function readJsonAnswer(json: any): any {
+  const text = ((json?.steps ?? []) as any[])
+    .filter((s) => s.type === 'model_output')
+    .flatMap((s) => s.content ?? [])
+    .filter((c: any) => c.type === 'text' && typeof c.text === 'string')
+    .map((c: any) => c.text as string)
+    .join('')
+    .trim()
+    .replace(/^```(?:json)?\s*|\s*```$/g, '');
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error('The AI answer was not valid JSON.');
   }
-  throw lastErr ?? new Error('No free AI model was available.');
 }
 
 /** AI wording of the weekly facts. Returns null when the AI's text uses any number that is not in the facts (see checkNarrative). */

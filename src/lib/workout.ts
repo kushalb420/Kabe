@@ -7,6 +7,7 @@ export type Workout = {
   startedAt: number; // ms
   durationSec: number;
   exercises: ExerciseLog[];
+  routineId?: string; // the split it was started from (or saved as)
 };
 
 /** Epley estimated one-rep max. Only meaningful for ~1–12 reps. */

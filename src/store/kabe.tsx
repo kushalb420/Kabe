@@ -388,6 +388,7 @@ export function KabeProvider({ children }: { children: React.ReactNode }) {
       const w: Workout = {
         id: uid(),
         name: routine?.name ?? 'Workout',
+        ...(routine ? { routineId: routine.id } : {}),
         date: toDateKey(new Date(now)),
         startedAt: now,
         durationSec: 0,
@@ -431,7 +432,8 @@ export function KabeProvider({ children }: { children: React.ReactNode }) {
       name,
       exercises: w.exercises.map((ex) => ({ exerciseId: ex.exerciseId, name: ex.name, sets: Math.max(ex.sets.length, 1) })),
     };
-    setData((d) => ({ ...d, routines: [r, ...d.routines] }));
+    // the workout it was saved from counts as the split's first session
+    setData((d) => ({ ...d, routines: [r, ...d.routines], activeWorkout: d.activeWorkout?.id === w.id && !d.activeWorkout.routineId ? { ...d.activeWorkout, routineId: r.id } : d.activeWorkout }));
   }, []);
 
   const createRoutine = useCallback((name: string, exercises: Routine['exercises']) => {

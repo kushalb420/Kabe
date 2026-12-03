@@ -6,6 +6,7 @@ import { Pressable } from '../../src/components/Pressable';
 import { Alert } from '../../src/lib/alert';
 import { PressScale } from '../../src/components/Motion';
 import { SplitBuilder } from '../../src/components/SplitBuilder';
+import { SplitProgress } from '../../src/components/SplitProgress';
 import { Text } from '../../src/components/Text';
 import { Screen } from '../../src/components/Screen';
 import { Button, Card } from '../../src/components/ui';
@@ -25,6 +26,7 @@ export default function Workouts() {
   const { t, tn } = useT();
   const [open, setOpen] = useState<string | null>(null);
   const [chart, setChart] = useState<string | null>(null);
+  const [progress, setProgress] = useState<string | null>(null); // the split whose progress is open
   const [builder, setBuilder] = useState<'new' | string | null>(null);
   const tracker = useTracker();
   const today = toDateKey(new Date());
@@ -79,9 +81,9 @@ export default function Workouts() {
         <Card style={{ gap: 4 }}>
           <Text style={styles.h2}>{t('train.routines')}</Text>
           {routines.map((r) => (
+            <View key={r.id} style={styles.split}>
             <Pressable
-              key={r.id}
-              style={styles.line}
+              style={styles.splitRow}
               disabled={!!activeWorkout}
               onPress={() => begin(r)}
               onLongPress={() =>
@@ -98,6 +100,13 @@ export default function Workouts() {
               <Pressable onPress={() => setBuilder(r.id)} hitSlop={8} accessibilityLabel={t('split.edit')} style={{ marginRight: 10 }}><Ionicons name="create-outline" size={22} color={colors.inkSoft} /></Pressable>
               <Ionicons name="play-circle" size={28} color={activeWorkout ? colors.line : colors.primary} />
             </Pressable>
+            <Pressable style={styles.progressToggle} onPress={() => setProgress(progress === r.id ? null : r.id)} accessibilityRole="button">
+              <Ionicons name="trending-up-outline" size={16} color={colors.primaryDark} />
+              <Text style={styles.progressText}>{t('split.progress')}</Text>
+              <Ionicons name={progress === r.id ? 'chevron-up' : 'chevron-down'} size={14} color={colors.primaryDark} />
+            </Pressable>
+            {progress === r.id ? <SplitProgress routine={r} workouts={workouts} /> : null}
+            </View>
           ))}
           <Text style={styles.sub}>{t('train.routineHint')}</Text>
         </Card>
@@ -173,6 +182,10 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   sub: { fontSize: 12, color: colors.inkSoft },
   name: { fontSize: 15, fontWeight: '600', color: colors.ink },
   line: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+  split: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+  splitRow: { flexDirection: 'row', alignItems: 'center', paddingTop: 10, paddingBottom: 4 },
+  progressToggle: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 5, paddingVertical: 6, paddingRight: 10 },
+  progressText: { fontSize: 13, fontWeight: '700', color: colors.primaryDark },
   prRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
   pr: { fontSize: 15, fontWeight: '800', color: colors.primary, minWidth: 64, textAlign: 'right' },
   detail: { fontSize: 13, color: colors.ink, paddingLeft: 8, paddingBottom: 6 },

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { EXERCISES } from '../src/data/exercises';
 import { Workout, est1RM, fmtDuration, lastSets, records, suggestNext, workoutVolume } from '../src/lib/workout';
+import { changeSinceFirst, splitProgress } from '../src/lib/splitProgress';
 
 assert.equal(new Set(EXERCISES.map((x) => x.id)).size, EXERCISES.length, 'duplicate exercise ids');
 
@@ -44,4 +45,17 @@ assert.equal(rec.length, 1);
 assert.equal(rec[0].weight, 60);
 
 assert.equal(fmtDuration(65), '1:05');
+// progress inside one split: only its own sessions, heaviest set of each, change since the first
+const split = { id: 'r1', name: 'Push', exercises: [{ exerciseId: 'bench-press', name: 'Bench' }, { exerciseId: 'dip', name: 'Dip' }] };
+const session = (startedAt: number, extra: Partial<Workout>, sets: ReturnType<typeof set>[]): Workout => ({ ...w(`2026-01-0${startedAt}`, sets), startedAt, ...extra });
+const prog = splitProgress(split, [
+  session(3, { routineId: 'r1', name: 'Renamed' }, [set(45, 8), set(45, 9), set(40, 12)]),
+  session(2, { routineId: 'other', name: 'Push' }, [set(100, 1)]),
+  session(1, { name: 'Push' }, [set(40, 10), set(50, 5, false)]), // saved before splits were remembered
+]);
+assert.equal(prog.sessions, 2);
+assert.deepEqual(prog.exercises.map((e) => e.points.length), [2, 0]);
+assert.deepEqual(changeSinceFirst(prog.exercises[0].points), { weight: 5, reps: -1, direction: 'up' });
+assert.equal(changeSinceFirst(prog.exercises[0].points.slice(0, 1)), null);
+
 console.log(`Workout tests passed (${EXERCISES.length} exercises).`);

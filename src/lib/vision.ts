@@ -75,11 +75,16 @@ export async function askJson(
 
 /** The JSON inside an answer; throws when there is none. */
 function readJsonAnswer(json: any): any {
-  const text = ((json?.steps ?? []) as any[])
-    .filter((s) => s.type === 'model_output')
-    .flatMap((s) => s.content ?? [])
-    .filter((c: any) => c.type === 'text' && typeof c.text === 'string')
-    .map((c: any) => c.text as string)
+  // the two Google addresses answer in different shapes
+  const parts: any[] = json?.candidates
+    ? (json.candidates[0]?.content?.parts ?? []).filter((p: any) => !p.thought)
+    : ((json?.steps ?? []) as any[])
+        .filter((s) => s.type === 'model_output')
+        .flatMap((s) => s.content ?? [])
+        .filter((c: any) => c.type === 'text');
+  const text = parts
+    .filter((c) => typeof c.text === 'string')
+    .map((c) => c.text as string)
     .join('')
     .trim()
     .replace(/^```(?:json)?\s*|\s*```$/g, '');

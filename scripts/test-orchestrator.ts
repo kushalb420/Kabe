@@ -6,6 +6,7 @@ import { analyzeMealTextSmart } from '../src/lib/mealAi';
 import { friendlyError } from '../src/lib/vision';
 import { isBarcode, lookupBarcode } from '../src/lib/openFoodFacts';
 import { KEEP, KEEP_MS, getPhotoResult, photoKey, putPhotoResult } from '../src/lib/photoResults';
+import { expandPhotoAnswer, photoBody } from '../src/lib/photoFast';
 
 const ok = (v: string): AiResult => ({ status: 200, json: v });
 const after = (ms: number, r: AiResult) => new Promise<AiResult>((res) => setTimeout(() => res(r), ms));
@@ -80,6 +81,13 @@ void (async () => {
   assert.equal(await getPhotoResult(store, 'k1', 1000 + KEEP_MS + 1), null);
   for (let i = 0; i < KEEP + 5; i++) await putPhotoResult(store, `n${i}`, { items: [roti], meal: null }, 3000);
   assert.equal(JSON.parse(Object.values(mem)[0]).length, KEEP);
+
+  // the short photo answer becomes ordinary meal items, and the request takes the generateContent shape
+  const short = parseMeal(expandPhotoAnswer({ items: [{ n: 'Idli', u: 'idli', c: 4, g: 160, p: [130, 4, 27, 0.5, 0.1, 0, 1], s: 0.9 }, { n: 'Sambar', u: 'g', c: 1, g: 180, p: [60, 3, 9, 2, 0.4, 0, 2], s: 0.8 }] }));
+  assert.deepEqual(short.items.map((i) => [i.name, itemGrams(i), itemNutrients(i).kcal]), [['Idli', 160, 208], ['Sambar', 180, 108]]);
+  const req = photoBody('gemini-3.6-flash', [{ type: 'text', text: 'x' }, { type: 'image', data: 'AA', mime_type: 'image/jpeg' }], {}, 'minimal');
+  assert.equal(req.generationConfig.thinkingConfig.thinkingLevel, 'low');
+  assert.deepEqual(req.contents[0].parts[1], { inline_data: { mime_type: 'image/jpeg', data: 'AA' } });
 
   console.log('Orchestrator tests passed.');
   process.exit(0);

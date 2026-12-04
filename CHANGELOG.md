@@ -1,5 +1,12 @@
 # Changelog
 
+## 7.0.4 update — Faster photo scans (2026-12-04)
+- **Shorter answer from the AI:** a photo is now answered in a compact form, so it arrives sooner. The quickest small models are asked first, a second and third join if the first is slow, and a model that has used its daily free limit is left alone.
+- **Smaller upload:** the website now shrinks the picture before sending it; the phone compresses it more.
+- **Foods kept apart:** idlis, rotis, eggs and other pieces are listed with their count, apart from the sambar or curry. The AI does not always follow this.
+- Tested on three real food photos from Wikimedia Commons (thali, idli sambar, chicken biryani): 5 to 18 seconds, depending on how busy Google is.
+- Ready but not switched on: a quicker route through the server (supabase/functions/ai, then AI.serverQuickPhoto).
+
 ## 7.0.4 update — Meals always get logged, no server messages (2026-12-04)
 - **No more "busy" or server messages:** if an AI request does not go through, Kabe never mentions servers, limits or providers. It offers to try again (or, with no internet, says you are offline).
 - **Typed meals still log when the AI cannot answer:** foods in the built-in list are added straight away (a near match is marked "Closest match, please check"), and the rest are asked for again while you check the list.

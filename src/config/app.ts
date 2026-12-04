@@ -49,13 +49,15 @@ export const MOTION = {
 /** Meal logging and AI. */
 export const AI = {
   models: ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-3.5-flash'], // tried in this order (the next one is used when a model is missing or overloaded)
-  photoThinking: 'low', // how much the model "thinks" about a photo: less is faster
-  photoTimeoutMs: 30000,
+  photoThinking: 'minimal', // how much the model "thinks" about a photo: less is faster
+  serverQuickPhoto: false, // set true once the updated supabase/functions/ai is deployed: photos then use Google's quicker address
+  photoTimeoutMs: 25000,
   hedgeMs: 6000, // a typed meal: ask a second model too after this long
   rounds: 2, // times through the model list; each request counts toward the daily allowance
-  photoHedgeMs: 9000, // a photo: the same, a little later
-  photoBudgetMs: 40000, // no new photo attempt starts after this long // a model that has not answered a photo by now is left, and the next one is asked
-  photoModels: ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-3.5-flash', 'gemini-3.6-flash'], // photos: the quick models first; when the free service is busy the others are tried, then the whole list again
+  photoHedgeMs: 2500, // a photo: a second model joins after this long
+  photoRounds: 3, // busy answers come back at once, so another round is cheap in time
+  photoBudgetMs: 35000, // no new photo attempt starts after this long
+  photoModels: ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemma-4-26b-a4b-it', 'gemini-3.6-flash'], // quickest first (measured); gemini-3.6-flash allows only 20 free requests a day, so it is last
   retryOn503: true,
   retryDelayMs: 1500,
   maxMealItems: 20,

@@ -4,14 +4,24 @@ import type { Food } from '../data/foods';
 import { FOOD_SCHEMA, MEAL_SCHEMA, MealItem, buildFoodPrompt, buildMealPhotoPrompt, mergeMealItems, buildMealTextPrompt, itemGrams, parseFood, parseMeal, setGrams, withStatedAmounts } from './gemFood';
 import { FoodMemory, Known, memKey, parseClause, resolveText } from './foodMemory';
 import { CacheClient, getSharedFoods, putSharedFood } from './sharedCache';
-import { PHOTO_EXTRA, PHOTO_MODELS } from './photo';
+import { PHOTO_MODELS } from './photo';
+import { PHOTO_SCHEMA, expandPhotoAnswer, photoBody, thinkingFor } from './photoFast';
+import { PROXY_KEY } from './backend';
 import { itemFromClause } from './closestFood';
 import { isBarcode, lookupBarcode } from './openFoodFacts';
 import { AI } from '../config/app';
 import { askJson, callGeminiOnce } from './vision';
 
-/** Photos get the strongest model first (the lighter ones are the fallback). */
-const askPhoto: Ask = (key, input, schema) => askJson(key, input, schema, (b) => callGeminiOnce(key, b), PHOTO_MODELS, PHOTO_EXTRA, AI.photoTimeoutMs, { hedgeMs: AI.photoHedgeMs, budgetMs: AI.photoBudgetMs });
+/** Photos go to the quickest models, with a short answer (see photoFast.ts). */
+const askPhoto: Ask = (key, input, schema) => {
+  // the quicker address needs the server function from supabase/functions/ai; until it is deployed the proxy uses the old one
+  const quick = key !== PROXY_KEY || AI.serverQuickPhoto;
+  const call = (b: unknown) => {
+    const { model } = b as { model: string };
+    return callGeminiOnce(key, quick ? photoBody(model, input, schema, AI.photoThinking) : { ...(b as object), generation_config: { thinking_level: thinkingFor(model, AI.photoThinking) } });
+  };
+  return askJson(key, input, schema, call, PHOTO_MODELS, {}, AI.photoTimeoutMs, { hedgeMs: AI.photoHedgeMs, parallel: 3, budgetMs: AI.photoBudgetMs, rounds: AI.photoRounds, pauseMs: 800 });
+};
 
 export type MealResult = {
   items: MealItem[];
@@ -29,7 +39,7 @@ export async function analyzeMealText(key: string, text: string, ask: Ask = askJ
 }
 
 export async function analyzeMealPhoto(key: string, base64: string, mime: string, ask: Ask = askPhoto, note = ''): Promise<MealResult> {
-  const r = parseMeal(await ask(key, [{ type: 'text', text: buildMealPhotoPrompt(note) }, { type: 'image', data: base64, mime_type: mime }], MEAL_SCHEMA));
+  const r = parseMeal(expandPhotoAnswer(await ask(key, [{ type: 'text', text: buildMealPhotoPrompt(note) }, { type: 'image', data: base64, mime_type: mime }], PHOTO_SCHEMA)));
   const m = mergeMealItems(r.items); // a food the AI listed twice, or an ingredient of a dish already listed, counts once
   return { ...r, items: m.items };
 }

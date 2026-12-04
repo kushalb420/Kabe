@@ -28,6 +28,7 @@ export const effectiveAiKey = (saved: string, backend: CloudConfig | null, built
 
 const GOOGLE = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const REVISION = '2026-05-20';
+const MODELS_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 export type Sender = (url: string, init: { method: 'POST'; headers: Record<string, string>; body: string }) => Promise<{ status: number; json: () => Promise<unknown> }>;
 
@@ -44,14 +45,23 @@ export async function sendAi(
   if (route.kind === 'none') return { status: 401, json: { error: { message: 'AI is not set up in this build.' } } };
   let url = GOOGLE;
   let headers: Record<string, string> = { 'Content-Type': 'application/json', 'Api-Revision': REVISION };
-  if (route.kind === 'direct') headers['x-goog-api-key'] = route.key;
-  else {
+  let payload = body;
+  if (route.kind === 'direct') {
+    headers['x-goog-api-key'] = route.key;
+    const b = body as { model?: string; contents?: unknown };
+    if (b?.contents) {
+      // a generateContent request names its model in the address
+      const { model, ...rest } = b;
+      url = `${MODELS_URL}/${model}:generateContent`;
+      payload = rest;
+    }
+  } else {
     const token = await getToken();
     if (!token) return { status: 401, json: { error: { message: 'Could not start a session. Check your connection and try again.' } } };
     url = route.url;
     headers = { 'Content-Type': 'application/json', apikey: route.anonKey, Authorization: `Bearer ${token}` };
   }
-  const res = await send(url, { method: 'POST', headers, body: JSON.stringify(body) });
+  const res = await send(url, { method: 'POST', headers, body: JSON.stringify(payload) });
   let json: unknown = null;
   try {
     json = await res.json();

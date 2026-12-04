@@ -52,7 +52,7 @@ assert.deepEqual(parsed.items[0].includes, ['rice', 'chicken']);
 // the prompt now teaches scale and single entries, and the strongest model goes first
 const p = buildPrompt(['Egg, boiled']);
 for (const w of ['SCALE', 'katori', 'ONE ENTRY PER DISH', 'chicken biryani', 'scale_reference', 'includes']) assert.ok(p.includes(w), w);
-assert.ok(PHOTO_MODELS[0] === 'gemini-3.5-flash-lite', 'the quick model answers photos first');
+assert.ok(PHOTO_MODELS[0] === 'gemini-flash-lite-latest', 'the quick model answers photos first');
 // the real scan path (gemFood): the same checks on meal items
 const P = { kcal: 200, protein: 10, carbs: 20, fat: 8, satFat: 2, sugar: 1, fiber: 2 };
 const mi = (name: string, unit: string, unitGrams: number, count: number, includes?: string[]): MealItem => ({ id: name, name, unit, unitGrams, count, note: '', stated: false, per100: P, includes });
@@ -60,7 +60,7 @@ const m = mergeMealItems([mi('chicken biryani', 'g', 1, 300, ['rice', 'chicken']
 assert.deepEqual(m.items.map((i) => i.name), ['chicken biryani', 'raita', 'roti']);
 assert.equal(itemGrams(m.items[2]), 120, 'two entries of roti become one item of 3 rotis');
 const photoPrompt = buildMealPhotoPrompt('chicken biryani with raita');
-for (const w of ['STEP 1. SCALE', 'ONE ENTRY PER DISH', 'katori', 'chicken biryani', 'includes', 'chicken biryani with raita']) assert.ok(photoPrompt.includes(w), w);
+for (const w of ['STEP 1. SCALE', 'ONE ENTRY PER DISH', 'katori', 'chicken biryani', 'in = only for a mixed dish', 'chicken biryani with raita']) assert.ok(photoPrompt.includes(w), w);
 let askedKey = '';
 const fake = async (_k: string, _i: unknown, _s: object) => {
   askedKey = 'asked';

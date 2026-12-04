@@ -28,12 +28,12 @@ export function createHealth() {
       s.coolUntil = 0;
     },
     /** A rate limit rests the model for a minute, a missing model for an hour, anything else briefly. */
-    bad(m: string, status: number, now: number) {
+    bad(m: string, status: number, now: number, message = '') {
       const s = of(m);
       s.calls++;
       s.fail++;
       if (status === 429) s.limited++;
-      s.coolUntil = now + (status === 429 ? 60000 : status === 404 ? 3600000 : 20000);
+      s.coolUntil = now + (status === 429 ? (/per day|quota/i.test(message) ? 3600000 : 60000) : status === 404 ? 3600000 : 20000);
     },
     snapshot: (): Record<string, ModelStats> => Object.fromEntries([...stats].map(([k, v]) => [k, { ...v }])),
   };
@@ -52,6 +52,8 @@ export type RunOptions = {
   budgetMs?: number;
   /** ask the next model too when the current one has not answered after this long (0: one at a time) */
   hedgeMs?: number;
+  /** the most requests out at the same time */
+  parallel?: number;
   /** remembers failing models so they are asked last */
   health?: Health;
   wait?: (ms: number) => Promise<void>;
@@ -76,7 +78,7 @@ const messageOf = (json: any): string => (json?.error?.message ? String(json.err
 /**
  * The first usable answer from any of `models`. A busy, slow or rate-limited model is skipped (and tried again in the next round);
  * a model that does not exist is dropped; an answer that cannot be read counts as a miss. Problems that another model cannot fix
- * (not signed in, the person's own daily allowance, a refused request) are thrown at once. At most two requests run together.
+ * (not signed in, the person's own daily allowance, a refused request) are thrown at once. At most `parallel` requests run together.
  */
 export async function askModels<T>(
   models: string[],
@@ -85,7 +87,7 @@ export async function askModels<T>(
   fail: (status: number, json: any) => Error,
   options: RunOptions = {},
 ): Promise<T> {
-  const { timeoutMs = 30000, rounds = 3, pauseMs = 1500, budgetMs = 60000, hedgeMs = 0, health, wait = (ms) => new Promise<void>((r) => setTimeout(r, ms)), now = Date.now } = options;
+  const { timeoutMs = 30000, rounds = 3, pauseMs = 1500, budgetMs = 60000, hedgeMs = 0, parallel = 2, health, wait = (ms) => new Promise<void>((r) => setTimeout(r, ms)), now = Date.now } = options;
   const started = now();
   const gone = new Set<string>();
 
@@ -110,7 +112,7 @@ export async function askModels<T>(
         const at = now();
         running++;
         clearTimeout(hedge);
-        if (hedgeMs > 0) hedge = setTimeout(() => running < 2 && launch(), hedgeMs);
+        if (hedgeMs > 0) hedge = setTimeout(() => running < parallel && launch(), hedgeMs);
         withTimeout(send(model), timeoutMs).then(
           ({ status, json }) => {
             running--;
@@ -128,7 +130,7 @@ export async function askModels<T>(
             const message = messageOf(json);
             const missing = status === 404 || (status === 400 && /model/i.test(message));
             if ((status === 429 && /allowance/i.test(message)) || !(missing || status === 429 || status >= 500)) return finish(() => reject(fail(status, json)));
-            health?.bad(model, missing ? 404 : status, now());
+            health?.bad(model, missing ? 404 : status, now(), message);
             if (missing) gone.add(model);
             launch();
           },

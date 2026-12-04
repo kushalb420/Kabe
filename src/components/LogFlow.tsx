@@ -5,6 +5,7 @@ import { getPhotoResult, photoKey, putPhotoResult } from '../lib/photoResults';
 import { RecordingPresets, getRecordingPermissionsAsync, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
+import { shrinkPhoto } from '../lib/shrinkPhoto';
 import { useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Platform, ScrollView, StyleSheet, View } from 'react-native';
@@ -176,7 +177,8 @@ export function LogFlow({ mode, embedded }: { mode: Mode; embedded?: boolean }) 
     const kept = await getPhotoResult(AsyncStorage, key);
     if (kept) return finish(kept, 'photo', photoNote);
     try {
-      const r = await analyzeMealPhoto(geminiKey, pending.base64, pending.mime, undefined, photoNote);
+      const small = await shrinkPhoto(pending.base64, pending.mime);
+      const r = await analyzeMealPhoto(geminiKey, small.base64, small.mime, undefined, photoNote);
       if (r.items.length) {
         void putPhotoResult(AsyncStorage, key, r);
         return finish(r, 'photo', photoNote);
@@ -239,7 +241,7 @@ export function LogFlow({ mode, embedded }: { mode: Mode; embedded?: boolean }) 
           return setError(t('photo.errCamera'));
         }
       }
-      const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.4, base64: true }; // smaller file, quicker upload: the AI reads photos at a modest detail anyway
+      const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.3, base64: true }; // smaller file, quicker upload: the AI reads photos at a modest detail anyway
       const res = src === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
       if (res.canceled) return;
       asset = res.assets?.[0];

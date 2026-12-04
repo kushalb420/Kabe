@@ -5,13 +5,20 @@ import { FOOD_SCHEMA, MEAL_SCHEMA, MealItem, buildFoodPrompt, buildMealPhotoProm
 import { FoodMemory, Known, memKey, parseClause, resolveText } from './foodMemory';
 import { CacheClient, getSharedFoods, putSharedFood } from './sharedCache';
 import { PHOTO_EXTRA, PHOTO_MODELS } from './photo';
+import { itemFromClause } from './closestFood';
+import { isBarcode, lookupBarcode } from './openFoodFacts';
 import { AI } from '../config/app';
 import { askJson, callGeminiOnce } from './vision';
 
 /** Photos get the strongest model first (the lighter ones are the fallback). */
-const askPhoto: Ask = (key, input, schema) => askJson(key, input, schema, (b) => callGeminiOnce(key, b), PHOTO_MODELS, PHOTO_EXTRA, AI.photoTimeoutMs);
+const askPhoto: Ask = (key, input, schema) => askJson(key, input, schema, (b) => callGeminiOnce(key, b), PHOTO_MODELS, PHOTO_EXTRA, AI.photoTimeoutMs, { hedgeMs: AI.photoHedgeMs, budgetMs: AI.photoBudgetMs });
 
-export type MealResult = { items: MealItem[]; meal: 'breakfast' | 'lunch' | 'dinner' | 'snack' | null };
+export type MealResult = {
+  items: MealItem[];
+  meal: 'breakfast' | 'lunch' | 'dinner' | 'snack' | null;
+  /** foods the person named that could not be worked out yet; the screen keeps asking for them */
+  missed?: string[];
+};
 type Ask = (key: string, input: unknown, schema: object) => Promise<unknown>;
 
 const AUDIO_PROMPT_NOTE = 'Listen to the recording and treat what you hear as the list of what the person ate or drank. ';
@@ -82,6 +89,14 @@ export async function analyzeMealTextSmart(
   ask: Ask = askJson,
 ): Promise<MealResult & { aiCalls: number }> {
   let { known, unknown } = resolveText(text, mem);
+  // a barcode number typed as a food is looked up on the pack database
+  const missed: string[] = [];
+  const codes = unknown.filter(isBarcode);
+  if (codes.length) {
+    const packs = await Promise.all(codes.map((c) => lookupBarcode(c)));
+    packs.forEach((p, i) => (p ? known.push(p) : missed.push(codes[i])));
+    unknown = unknown.filter((u) => !isBarcode(u));
+  }
   if (unknown.length) {
     // the community cache, one request for every unknown food
     const wanted = unknown.map((u) => memKey(parseClause(u).name)).filter(Boolean);
@@ -92,14 +107,30 @@ export async function analyzeMealTextSmart(
       unknown = more.unknown;
     }
   }
-  if (!unknown.length) return { items: known, meal: null, aiCalls: 0 };
+  const rest = missed.length ? { missed } : {};
+  if (!unknown.length) return { items: known, meal: null, aiCalls: 0, ...rest };
   const asked = unknown.join(', ');
-  const r = await analyzeMealText(key, asked, ask);
+  let r: MealResult;
+  try {
+    r = await analyzeMealText(key, asked, ask);
+    if (!r.items.length) throw new Error('nothing came back');
+  } catch (e) {
+    // no AI answer: the built-in list still gives every food it can, and the others are asked for again later
+    const local: MealItem[] = [];
+    for (const clause of unknown) {
+      const it = itemFromClause(clause);
+      if (it) local.push(it);
+      else missed.push(clause);
+    }
+    const items = [...known, ...local];
+    if (!items.length) throw e;
+    return { items, meal: null, aiCalls: 1, ...(missed.length ? { missed } : {}) };
+  }
   // share what the AI just worked out (plain foods only: an item with a detail note is a one-off variant)
   for (const it of r.items) {
     if (it.note) continue;
     const k = memKey(it.name);
     if (k) void putSharedFood(shared, k, { name: it.name, unit: it.unit === 'g' || it.unit === 'ml' ? 'serving' : it.unit, unitGrams: it.unit === 'g' || it.unit === 'ml' ? 100 : it.unitGrams, per100: it.per100, n: 1, at: Date.now() });
   }
-  return { items: [...known, ...r.items], meal: r.meal, aiCalls: 1 };
+  return { items: [...known, ...r.items], meal: r.meal, aiCalls: 1, ...rest };
 }

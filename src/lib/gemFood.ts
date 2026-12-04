@@ -3,6 +3,7 @@
 // checks the numbers are possible and add up before anything is shown or saved, and does all the scaling itself.
 import type { Food } from '../data/foods';
 import { mergePlan } from './photo';
+import { closestFood, closestNote } from './closestFood';
 
 export type Per100 = { kcal: number; protein: number; carbs: number; fat: number; satFat: number; sugar: number; fiber: number };
 export const NUTRIENT_KEYS = ['kcal', 'protein', 'carbs', 'fat', 'satFat', 'sugar', 'fiber'] as const;
@@ -47,6 +48,8 @@ export type MealItem = {
   per100: Per100;
   /** what is already inside this dish (set for photo scans, so its ingredients are not counted again) */
   includes?: string[];
+  /** how sure the AI was about what the food is, 0 to 1 */
+  confidence?: number;
 };
 
 export const itemGrams = (it: MealItem): number => Math.round(it.count * it.unitGrams);
@@ -128,11 +131,12 @@ export const MEAL_SCHEMA = {
           unit_grams: { type: 'number' },
           count: { type: 'number' },
           quantity_stated: { type: 'boolean' },
+          confidence: { type: 'number' },
           note: { type: 'string' },
           includes: { type: 'array', items: { type: 'string' } },
           per100: RAW_PER100,
         },
-        required: ['name', 'unit', 'unit_grams', 'count', 'quantity_stated', 'note', 'per100'],
+        required: ['name', 'unit', 'unit_grams', 'count', 'quantity_stated', 'note', 'confidence', 'per100'],
       },
     },
   },
@@ -140,7 +144,9 @@ export const MEAL_SCHEMA = {
 };
 
 const RULES = [
+  'EVERY food or drink that is named, described or visible must be in items, however unusual, regional, home-made or branded: never leave one out, never answer that it is unknown or unavailable. If you are unsure, take the closest likely dish, estimate its nutrition from its likely ingredients and give a low confidence.',
   'For each item give:',
+  '- confidence: 0 to 1, how sure you are what the food is',
   '- name: short common name in English (for example "roti", "toor dal", "paneer butter masala")',
   '- unit: the natural unit in English (roti, idli, katori, glass, cup, piece, slice, spoon); use "g" for an amount given in grams and "ml" for one given in millilitres or litres (then unit_grams is 1 and count is the number of g or ml)',
   '- unit_grams: grams (or ml for drinks) in ONE such unit for the food as prepared (a katori of dal is about 150, a roti about 40, a glass of milk about 250)',
@@ -173,7 +179,7 @@ export const buildMealPhotoPrompt = (note = '') =>
     '',
     'STEP 2. VOLUME TO WEIGHT. For every food estimate how much space it covers (width across the plate) and how deep or thick it is, compared with the scale object, then convert to grams with the real density of that food as eaten. Useful anchors (cooked, edible weight): 1 phulka or chapati 30-40 g, paratha 60-80 g, naan 90-110 g, 1 idli 40 g, 1 dosa 90-120 g, boiled egg 50 g, a katori of cooked rice 150 g (a full plate portion is 200-300 g), a katori of dal 150-180 g, a katori of curry with pieces 150 g, a katori of curd 120 g, 1 samosa 60-80 g, a chicken leg piece about 80-100 g without bone, a slice of bread 25-30 g, a glass of milk or lassi 200-250 g. Do not copy these numbers blindly: change them to what the photo shows, and do not round everything to 100, 150 or 200. A normal home plate is about 300-700 g in total and a restaurant plate 500-1000 g. Weigh only what can be eaten (no bones, shells, peel, serving leaves or the plate). Count the gravy, oil or ghee that is part of a dish. Home-cooked and restaurant Indian dishes usually contain visible oil, and fried or creamy foods are denser than they look. Do not over-estimate empty space on the plate.',
     '',
-    'STEP 3. ONE ENTRY PER DISH, NEVER TWICE. A mixed dish is ONE item with its whole weight. Chicken biryani already contains its rice and chicken pieces, so list "chicken biryani" once (for example 300 g) and do NOT also list rice or chicken. The same goes for pulao, fried rice, khichdi, curry with pieces, sandwiches, burgers, pizza, wraps, rolls, noodles, salads and stuffed breads. List foods separately only when they are clearly separate on the plate (a bowl of raita next to the biryani, a roti beside a curry, rice beside dal). One food that appears several times (three rotis) is ONE item with a count. Also list sauces, chutneys and drinks you can see. Do not list things that are not food. In "includes" give the main ingredients already counted inside that dish (an empty list for a simple food). Never output the same food in two items.',
+    'STEP 3. ONE ENTRY PER DISH, NEVER TWICE. A mixed dish is ONE item with its whole weight. Chicken biryani already contains its rice and chicken pieces, so list "chicken biryani" once (for example 300 g) and do NOT also list rice or chicken. The same goes for pulao, fried rice, khichdi, curry with pieces, sandwiches, burgers, pizza, wraps, rolls, noodles, salads and stuffed breads. A thali, tiffin, lunch box, bento or tray is only a container, never a dish: list each food in it on its own. List foods separately when they are clearly separate on the plate (a bowl of raita next to the biryani, a roti beside a curry, rice beside dal). One food that appears several times (three rotis) is ONE item with a count. Also list sauces, chutneys and drinks you can see. Do not list things that are not food. In "includes" give the main ingredients already counted inside that dish (an empty list for a simple food). Never output the same food in two items.',
     '',
     'quantity_stated is false for every item (you are judging the picture). In note, say in a few words how you judged the amount (for example "about 1.5 katori, plate roughly 25 cm").',
     'Set "meal" to null.',
@@ -199,7 +205,15 @@ export function parseMeal(raw: unknown): { items: MealItem[]; meal: 'breakfast' 
   const list = Array.isArray(o?.items) ? (o!.items as Record<string, unknown>[]) : [];
   list.slice(0, 20).forEach((r, i) => {
     const name = asText(r?.name, 60);
-    const per100 = cleanPer100(r?.per100);
+    let per100 = cleanPer100(r?.per100);
+    let note = asText(r?.note, 120);
+    if (!per100 && name) {
+      const near = closestFood(name);
+      if (near) {
+        per100 = itemFromFood(near.food).per100;
+        note = closestNote(near.food);
+      }
+    }
     const unitGrams = num(r?.unit_grams);
     const count = num(r?.count);
     const unit = asText(r?.unit, 20).toLowerCase();
@@ -212,9 +226,10 @@ export function parseMeal(raw: unknown): { items: MealItem[]; meal: 'breakfast' 
       unit: measured ? unit : asText(r?.unit, 20) || 'g',
       unitGrams: Math.round(unitGrams * 10) / 10,
       count: Math.round(count * 100) / 100,
-      note: asText(r?.note, 120),
+      note,
       stated: r?.quantity_stated === true,
       per100,
+      ...(typeof r?.confidence === 'number' && r.confidence >= 0 && r.confidence <= 1 ? { confidence: r.confidence } : {}),
       ...(Array.isArray(r?.includes) ? { includes: (r.includes as unknown[]).filter((x): x is string => typeof x === 'string' && !!x.trim()).slice(0, 12) } : {}),
     });
   });

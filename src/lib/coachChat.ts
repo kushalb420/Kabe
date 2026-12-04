@@ -1,6 +1,7 @@
 // AI coach chat (Gemini free tier, user's own key). The model never sees raw logs — it gets a computed summary
 // (coachContext) and can call lookup_food to read real nutrition values. Rules below keep it honest and safe.
 import type { Food } from '../data/foods';
+import { TRY_AGAIN } from './aiRun';
 import { searchFoods } from './foodSearch';
 import { r0, r1 } from './nutrition';
 import { MODELS } from './photo';
@@ -108,7 +109,6 @@ export async function runCoach(opts: {
   maxRounds?: number;
 }): Promise<string> {
   const { call, history, question, system, lookup, models = MODELS, maxRounds = 3 } = opts;
-  let lastErr: Error | null = null;
   for (const model of models) {
     try {
       let steps: any[] = [...historyToSteps(history.slice(-12)), { type: 'user_input', content: question }];
@@ -143,13 +143,12 @@ export async function runCoach(opts: {
       throw new Error('The coach got stuck looking things up. Please try again.');
     } catch (e) {
       if (e instanceof ModelUnavailable) {
-        lastErr = e;
         continue; // try the next free model
       }
       throw e;
     }
   }
-  throw lastErr ? new Error('No free AI model was available right now. Try again later.') : new Error('Coach unavailable.');
+  throw new Error(TRY_AGAIN);
 }
 
 /** Real network call with the user's key. */

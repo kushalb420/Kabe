@@ -96,10 +96,10 @@ const text = (t: string) => ok([{ type: 'model_output', content: [{ type: 'text'
   });
   assert.equal(a3, 'ok');
   assert.deepEqual(tried, ['m1', 'm2']);
-  await assert.rejects(runCoach({ call: async () => ({ status: 429, json: {} }), history: [], question: 'q', system: 's', lookup }), /limit reached/);
-  await assert.rejects(runCoach({ call: async () => ({ status: 400, json: { error: { message: 'API key not valid' } } }), history: [], question: 'q', system: 's', lookup }), /AI service rejected its key/);
+  await assert.rejects(runCoach({ call: async () => ({ status: 429, json: {} }), history: [], question: 'q', system: 's', lookup }), /did not go through/);
+  await assert.rejects(runCoach({ call: async () => ({ status: 400, json: { error: { message: 'API key not valid' } } }), history: [], question: 'q', system: 's', lookup }), /did not go through/);
   await assert.rejects(runCoach({ call: async () => ok([]), history: [], question: 'q', system: 's', lookup }), /no answer/);
-  await assert.rejects(runCoach({ call: async () => ({ status: 404, json: {} }), models: ['a', 'b'], history: [], question: 'q', system: 's', lookup }), /No free AI model/);
+  await assert.rejects(runCoach({ call: async () => ({ status: 404, json: {} }), models: ['a', 'b'], history: [], question: 'q', system: 's', lookup }), /did not go through/);
 
   // --- safety rules are present in the instruction ---
   const sys = buildSystemInstruction('{"x":1}');

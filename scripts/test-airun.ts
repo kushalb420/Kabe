@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { AiResult, BUSY_MESSAGE, askModels, withTimeout } from '../src/lib/aiRun';
+import { AiResult, TRY_AGAIN, askModels, withTimeout } from '../src/lib/aiRun';
 import { askJson } from '../src/lib/vision';
 
 const ok = (o: unknown): AiResult => ({ status: 200, json: { steps: [{ type: 'model_output', content: [{ type: 'text', text: JSON.stringify(o) }] }] } });
@@ -27,7 +27,7 @@ void (async () => {
 
   // everything busy: three rounds, then a plain message
   calls = 0;
-  await assert.rejects(askModels(['a', 'b'], async () => (calls++, busy), () => 1, fail, { wait: noWait }), (e: Error) => e.message === BUSY_MESSAGE);
+  await assert.rejects(askModels(['a', 'b'], async () => (calls++, busy), () => 1, fail, { wait: noWait }), (e: Error) => e.message === TRY_AGAIN);
   assert.equal(calls, 6);
 
   // the person's own allowance and a refused request stop at once

@@ -1,6 +1,7 @@
 // Network layer for photo analysis (Gemini free tier, user's own key). Pure logic lives in photo.ts.
 import { BUILTIN_BACKEND, PROXY_KEY, chooseAiRoute, getAccessToken, sendAi, sendAiWithRetry } from './backend';
-import { RunOptions, askModels } from './aiRun';
+import { RunOptions, TRY_AGAIN, askModels, modelHealth } from './aiRun';
+import { AI } from '../config/app';
 import { LabelRead, buildLabelRequest, parseLabelResponse } from './label';
 import { MenuDish, buildMenuRequest, parseMenuResponse } from './menu';
 import { MICRO_SCHEMA, MicroRow, buildMicroPrompt, parseMicro } from './micro';
@@ -23,18 +24,14 @@ export async function callGeminiOnce(key: string, body: unknown): Promise<{ stat
 
 const apiMessage = (json: any) => (json?.error?.message ? String(json.error.message).slice(0, 200) : '');
 
-export function friendlyError(status: number, json: any): Error {
-  const m = apiMessage(json);
-  if (status === 400 && /api key/i.test(m)) return new Error('The AI service rejected its key. Please try again later.');
-  if (status === 401 || status === 403) return new Error(`The AI service refused the request (${status}). ${m}`.trim());
-  if (status === 429) return new Error(/allowance/i.test(m) ? m : 'Free AI limit reached for now. Wait a few minutes (or until tomorrow) and try again. You can still log food by search or barcode.');
-  if (status >= 500) return new Error('Google’s AI service is having trouble. Try again shortly.');
-  return new Error(`AI request failed (${status}). ${m}`.trim());
+/** What goes wrong behind the scenes is never described to the person: no providers, keys, limits or servers. */
+export function friendlyError(_status: number, _json: any): Error {
+  return new Error(TRY_AGAIN);
 }
 
 /** The first usable answer from any model; see aiRun.ts for how busy and slow models are handled. */
 const run = <T,>(key: string, models: string[], body: (model: string) => unknown, read: (json: any) => T, options?: RunOptions) =>
-  askModels(models, (model) => callGeminiOnce(key, body(model)), read, friendlyError, options);
+  askModels(models, (model) => callGeminiOnce(key, body(model)), read, friendlyError, { hedgeMs: AI.hedgeMs, rounds: AI.rounds, health: modelHealth, ...options });
 
 /** Send a plate photo. */
 export async function analyzePlate(key: string, base64: string, mime: string, databaseNames: string[]): Promise<{ items: RawItem[]; notes: string }> {
@@ -65,6 +62,7 @@ export async function askJson(
   models: string[] = MODELS,
   extra: object = {},
   timeoutMs = 30000,
+  options: RunOptions = { hedgeMs: AI.hedgeMs },
 ): Promise<any> {
   const send = async (model: string) => {
     const body = { model, input, response_format: { type: 'text', mime_type: 'application/json', schema } };
@@ -72,7 +70,7 @@ export async function askJson(
     // a model that does not know a speed setting is simply asked again without it
     return first.status === 400 && /thinking|generation_config/i.test(apiMessage(first.json)) ? call(body) : first;
   };
-  return askModels(models, send, readJsonAnswer, friendlyError, { timeoutMs });
+  return askModels(models, send, readJsonAnswer, friendlyError, { timeoutMs, health: modelHealth, ...options });
 }
 
 /** The JSON inside an answer; throws when there is none. */
@@ -115,7 +113,7 @@ export async function testKey(key: string): Promise<string> {
     if (status === 404) continue;
     throw friendlyError(status, json);
   }
-  throw new Error('Your key works but no free model answered. Try again later.');
+  throw new Error(TRY_AGAIN);
 }
 
 /** One cheap call for a typed list of dishes: calories of one basic serving each (no other nutrients, no per-dish searching). */

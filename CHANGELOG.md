@@ -1,5 +1,13 @@
 # Changelog
 
+## 7.0.4 update — Meals always get logged, no server messages (2026-12-04)
+- **No more "busy" or server messages:** if an AI request does not go through, Kabe never mentions servers, limits or providers. It offers to try again (or, with no internet, says you are offline).
+- **Typed meals still log when the AI cannot answer:** foods in the built-in list are added straight away (a near match is marked "Closest match, please check"), and the rest are asked for again while you check the list.
+- **Photos:** if a scan does not go through, the photo is kept and you can scan it again or search for the foods. A thali, tiffin or lunch box is listed food by food, every named or visible food is to be listed, and an uncertain one is marked. This replaces the countdown and automatic retries described below.
+- **Slow models:** when the first model is slow, a second is asked too and the first usable answer wins; a model that just failed is asked last. Google's free service still sets the speed, so some scans stay slow.
+- **No repeat work:** scanning the same photo again within 7 days reuses the result.
+- **Packaged food:** type the barcode number in the meal box and the pack's own numbers are read from Open Food Facts (free). This sends only the number.
+
 ## 7.0.4 update — Typed meals, supplement schedules, permissions (2026-11-11)
 - Reorder a split: when creating or editing one, drag the ≡ handle beside an exercise up or down. Workouts started from the split follow the new order.
 - Progress inside each split: tap Progress under a split to see, for every exercise, your latest best set, how the weight and reps changed since your first session, and small bars of recent sessions. Tap an exercise to see every set by date.

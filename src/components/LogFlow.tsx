@@ -1,5 +1,7 @@
 import { Ionicons } from './Ionicons';
-import { explain } from '../lib/netError';
+import { explain, isNetworkError } from '../lib/netError';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getPhotoResult, photoKey, putPhotoResult } from '../lib/photoResults';
 import { RecordingPresets, getRecordingPermissionsAsync, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
@@ -37,9 +39,9 @@ import { goBack, goHome } from '../lib/nav';
 import { ensurePermission, explainPermission } from '../lib/permissions';
 import { useDiscardPhoto } from '../lib/photoCache';
 
-/** A busy AI is asked again this many times by itself, this many seconds apart. */
-const MAX_AUTO_TRIES = 3;
-const RETRY_SECONDS = 15;
+/** Foods that could not be worked out are asked for again by themselves, this many times, this far apart. */
+const MISSED_TRIES = 2;
+const MISSED_WAIT_MS = 8000;
 
 type Stage = 'idle' | 'recording' | 'describe' | 'calculating' | 'review' | 'command';
 type Mode = 'text' | 'photo' | 'voice';
@@ -69,7 +71,8 @@ export function LogFlow({ mode, embedded }: { mode: Mode; embedded?: boolean }) 
   const [photoNote, setPhotoNote] = useState(''); // what the person says about the photo before it is scanned
   const [gramText, setGramText] = useState<Record<string, string>>({}); // what is being typed in an item's grams box, so it can be cleared or zeroed
   const [editing, setEditing] = useState<Record<string, boolean>>({}); // which items are showing their nutrition boxes
-  const [waiting, setWaiting] = useState<{ secs: number; tries: number } | null>(null); // the AI was busy: counting down to the next try
+  const [stuck, setStuck] = useState(false); // the picture could not be worked out: scan again or search
+  const [missed, setMissed] = useState({ foods: '', tries: 0 }); // named foods still being worked out
   const [manual, setManual] = useState(false); // adding the plate's foods by search instead
   const [swapping, setSwapping] = useState<Record<string, string | undefined>>({}); // 'Change food' box per item (undefined = closed)
   const [swapBusy, setSwapBusy] = useState<string | null>(null);
@@ -121,11 +124,12 @@ export function LogFlow({ mode, embedded }: { mode: Mode; embedded?: boolean }) 
     setListening(true);
   };
 
-  const friendly = (e: unknown) => (e instanceof Error && e.message ? explain(e.message, t('net.offline')) : t('log.empty'));
+  const friendly = (e: unknown) => (e instanceof Error && e.message ? explain(e.message, t('net.offline'), t('ai.again')) : t('log.empty'));
 
   const finish = (r: MealResult, src: 'photo' | 'voice', hint = '') => {
     if (r.meal) setMeal(r.meal);
     setItems(applyPortions(portions.current, r.items, hint));
+    setMissed({ foods: r.missed?.join(', ') ?? '', tries: 0 });
     setGramText({});
     setEditing({});
     setSwapping({});
@@ -161,42 +165,64 @@ export function LogFlow({ mode, embedded }: { mode: Mode; embedded?: boolean }) 
     setStage('describe'); // the picture is shown first; the person can say what they are having, then scan
   };
 
-  /** Scan the picture that was chosen, together with what the person wrote about it. A busy AI is retried by itself. */
-  const scanPending = async (tries = 0) => {
+  /** Scan the picture that was chosen, together with what the person wrote about it. A miss is quietly tried once more. */
+  const scanPending = async () => {
     if (!pending) return;
     setError('');
-    setWaiting(null);
+    setStuck(false);
     setManual(false);
     setStage('calculating');
+    const key = photoKey(pending.base64, photoNote);
+    const kept = await getPhotoResult(AsyncStorage, key);
+    if (kept) return finish(kept, 'photo', photoNote);
     try {
-      finish(await analyzeMealPhoto(geminiKey, pending.base64, pending.mime, undefined, photoNote), 'photo', photoNote);
+      const r = await analyzeMealPhoto(geminiKey, pending.base64, pending.mime, undefined, photoNote);
+      if (r.items.length) {
+        void putPhotoResult(AsyncStorage, key, r);
+        return finish(r, 'photo', photoNote);
+      }
     } catch (e) {
       const message = e instanceof Error ? e.message : '';
-      if (isPassing(message)) setWaiting({ secs: tries < MAX_AUTO_TRIES ? RETRY_SECONDS : 0, tries: tries + 1 });
-      else setError(friendly(e));
-      setStage('describe');
+      if (isNetworkError(message) || !isPassing(message)) {
+        setError(friendly(e));
+        return setStage('describe');
+      }
     }
+    // no answer, or no food seen in the picture: scan again or add by search
+    setStuck(true);
+    setStage('describe');
   };
 
-  // the countdown to the next automatic try
-  const retry = useRef(scanPending);
+  // foods that are still missing are asked for again while the person looks at the rest
+  const askMissed = useRef(async () => {});
   useEffect(() => {
-    retry.current = scanPending;
+    askMissed.current = async () => {
+      let left = missed.foods;
+      try {
+        const r = await analyzeMealTextSmart(geminiKey, missed.foods, foods.current, sharedClient);
+        setItems((l) => [...l, ...applyPortions(portions.current, r.items, missed.foods)]);
+        left = r.missed?.join(', ') ?? '';
+      } catch {
+        /* asked again below */
+      }
+      if (left && missed.tries + 1 >= MISSED_TRIES) {
+        setMore((m) => m || left); // after the last try they wait in the "add" box, one tap away
+        left = '';
+      }
+      setMissed({ foods: left, tries: missed.tries + 1 });
+    };
   });
   useEffect(() => {
-    if (!waiting || waiting.secs <= 0 || manual || stage !== 'describe') return;
-    const timer = setTimeout(() => {
-      if (waiting.secs > 1) setWaiting({ ...waiting, secs: waiting.secs - 1 });
-      else void retry.current(waiting.tries);
-    }, 1000);
+    if (stage !== 'review' || !missed.foods) return;
+    const timer = setTimeout(() => void askMissed.current(), MISSED_WAIT_MS);
     return () => clearTimeout(timer);
-  }, [waiting, manual, stage]);
+  }, [stage, missed]);
 
   /** A food picked by search (no AI): it joins the list, where its amount and nutrition can be changed. */
   const addPicked = (f: Food) => {
     setItems((l) => [...(stage === 'review' ? l : []), itemFromFood(f)]);
     setSource('photo');
-    setWaiting(null);
+    setStuck(false);
     setManual(false);
     setStage('review');
   };
@@ -268,6 +294,7 @@ export function LogFlow({ mode, embedded }: { mode: Mode; embedded?: boolean }) 
     try {
       const r = await analyzeMealTextSmart(geminiKey, text, foods.current, sharedClient);
       setItems((l) => [...l, ...applyPortions(portions.current, r.items, text)]);
+      if (r.missed?.length) setMissed({ foods: r.missed.join(', '), tries: 0 });
       setMore('');
     } catch (e) {
       setError(friendly(e));
@@ -345,8 +372,9 @@ export function LogFlow({ mode, embedded }: { mode: Mode; embedded?: boolean }) 
     setPhotoNote('');
     setUri(null);
     setPending(null);
-    setWaiting(null);
+    setStuck(false);
     setManual(false);
+    setMissed({ foods: '', tries: 0 });
     setError('');
     setCmd(null);
     setCmdDone(false);
@@ -400,6 +428,7 @@ export function LogFlow({ mode, embedded }: { mode: Mode; embedded?: boolean }) 
               <Text style={styles.body}>{t('log.intro')}</Text>
               <TextInput value={typed} onChangeText={setTyped} multiline placeholder={t('log.ph')} placeholderTextColor={colors.inkSoft} style={[styles.input, { minHeight: 110, textAlignVertical: 'top' }]} />
               <Text style={styles.sub}>{t('log.sizeTipText')}</Text>
+              <Text style={styles.sub}>{t('log.barcodeTip')}</Text>
               <Button title={t('log.go')} icon="sparkles" disabled={!typed.trim() || !ready} onPress={fromText} />
               {error ? <Text style={styles.err}>{error}</Text> : null}
             </Card>
@@ -429,11 +458,11 @@ export function LogFlow({ mode, embedded }: { mode: Mode; embedded?: boolean }) 
             <Text style={styles.sub}>{t('log.describeHint')}</Text>
             <TextInput value={photoNote} onChangeText={setPhotoNote} placeholder={t('log.photoNotePh')} placeholderTextColor={colors.inkSoft} maxLength={300} multiline style={[styles.input, { minHeight: 80, textAlignVertical: 'top' }]} />
             <Text style={styles.sub}>{t('log.sizeTip')}</Text>
-            {waiting ? (
+            {stuck ? (
               <View style={{ gap: 8 }}>
                 <Text style={styles.h2}>{t('log.busyTitle')}</Text>
-                <Text style={styles.sub}>{waiting.secs > 0 && !manual ? t('log.busyWait', { s: waiting.secs }) : t('log.busyStop')}</Text>
-                <Button title={t('log.busyNow')} icon="refresh" disabled={!pending} onPress={() => void scanPending(waiting.tries)} />
+                <Text style={styles.sub}>{t('log.busyStop')}</Text>
+                <Button title={t('log.busyNow')} icon="refresh" disabled={!pending} onPress={() => void scanPending()} />
                 {manual ? (
                   <>
                     <Text style={styles.sub}>{t('log.manualHint')}</Text>
@@ -493,6 +522,7 @@ export function LogFlow({ mode, embedded }: { mode: Mode; embedded?: boolean }) 
                       </View>
                       <Text style={styles.sub}>{it.stated ? t('log.yours') : t('log.assumed')}</Text>
                       {it.note ? <Text style={styles.note}>📝 {it.note}</Text> : null}
+                      {it.confidence !== undefined && it.confidence < 0.6 ? <Text style={styles.err}>{t('log.checkThis')}</Text> : null}
                       <View style={styles.rowBetween}>
                         <View style={styles.stepper}>
                           <Pressable style={styles.step} onPress={() => setItems((l) => l.map((x) => (x.id === it.id ? setCount(x, x.count - stepFor(x)) : x)))} accessibilityLabel="−">
@@ -578,6 +608,8 @@ export function LogFlow({ mode, embedded }: { mode: Mode; embedded?: boolean }) 
                     </Card>
                   );
                 })}
+
+                {missed.foods ? <Text style={styles.sub}>{t('log.adding', { foods: missed.foods })}</Text> : null}
 
                 <Card style={{ gap: 8 }}>
                   <Text style={styles.h2}>{t('log.addMore')}</Text>

@@ -14,10 +14,12 @@ A free fitness, nutrition and lifestyle app for your phone, built with Expo (Rea
 
 ## Where the food and nutrition numbers come from
 
-There is no bundled food database. Kabe has 43 built-in everyday foods and a small table for its recipe ingredients. Anything else is looked up on the internet with the app's built-in free Gemini access:
+Kabe has a small built-in list of everyday foods and a small table for its recipe ingredients. A barcode number typed into a meal is looked up on Open Food Facts. Anything else is looked up on the internet with the app's built-in free Gemini access:
 
 1. numbers read from real web pages, then
 2. if the pages give none, the AI's estimate, **always labelled as an estimate**.
+
+**Meal scanning:** several free Gemini models are tried (the healthiest first, a second one when the first is slow, two rounds at most, since each request counts toward the daily allowance). The AI names the foods and estimates portions; Kabe works out the totals as value per 100 g × grams ÷ 100. When no answer comes, typed foods are matched to the built-in list and marked if the match is only close; a photo is kept to scan again. Photo results are remembered for 7 days.
 
 Vitamins and minerals are AI estimates of typical values, asked once per food and remembered on your phone.
 

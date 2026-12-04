@@ -24,7 +24,7 @@ export const photo = part({
     'photo.errCamera': 'Camera permission is needed to photograph your meal. You can also choose a picture from the gallery.',
     'photo.errOpen': 'Could not open the photo picker.',
     'photo.errRead': 'Could not read that photo. Please try again or pick a different one.',
-    'photo.errAnalyze': 'Analysis failed. Check your internet connection.',
+    'photo.errAnalyze': "That did not go through. Please try again.",
   },
   hi: {
     'photo.googleTitle': 'आपकी फ़ोटो Google को जाती है',
@@ -48,7 +48,7 @@ export const photo = part({
     'photo.errCamera': 'खाने की फ़ोटो लेने के लिए कैमरा की अनुमति चाहिए। आप गैलरी से तस्वीर भी चुन सकते हैं।',
     'photo.errOpen': 'फ़ोटो चुनने वाला खोला नहीं जा सका।',
     'photo.errRead': 'वह फ़ोटो पढ़ी नहीं जा सकी। फिर कोशिश करें या दूसरी चुनें।',
-    'photo.errAnalyze': 'विश्लेषण नहीं हो पाया। अपना इंटरनेट कनेक्शन जाँचें।',
+    'photo.errAnalyze': "यह पूरा नहीं हो पाया। कृपया दोबारा कोशिश करें।",
   },
   te: {
     'photo.googleTitle': 'మీ ఫోటోలు Google కు వెళ్తాయి',
@@ -72,7 +72,7 @@ export const photo = part({
     'photo.errCamera': 'మీ భోజనం ఫోటో తీయడానికి కెమెరా అనుమతి కావాలి. గ్యాలరీ నుండి చిత్రాన్ని కూడా ఎంచుకోవచ్చు.',
     'photo.errOpen': 'ఫోటో ఎంపిక తెరవలేకపోయాం.',
     'photo.errRead': 'ఆ ఫోటోను చదవలేకపోయాం. మళ్లీ ప్రయత్నించండి లేదా మరొకటి ఎంచుకోండి.',
-    'photo.errAnalyze': 'విశ్లేషణ విఫలమైంది. మీ ఇంటర్నెట్ కనెక్షన్ చూడండి.',
+    'photo.errAnalyze': "ఇది పూర్తి కాలేదు. దయచేసి మళ్లీ ప్రయత్నించండి.",
   },
   ta: {
     'photo.googleTitle': 'உங்கள் புகைப்படங்கள் Google க்குச் செல்கின்றன',
@@ -96,6 +96,6 @@ export const photo = part({
     'photo.errCamera': 'உங்கள் உணவைப் புகைப்படம் எடுக்க கேமரா அனுமதி தேவை. கேலரியிலிருந்தும் படத்தைத் தேர்ந்தெடுக்கலாம்.',
     'photo.errOpen': 'புகைப்படத் தேர்வியைத் திறக்க முடியவில்லை.',
     'photo.errRead': 'அந்தப் புகைப்படத்தைப் படிக்க முடியவில்லை. மீண்டும் முயலுங்கள் அல்லது வேறொன்றைத் தேர்ந்தெடுங்கள்.',
-    'photo.errAnalyze': 'பகுப்பாய்வு தோல்வியடைந்தது. இணைய இணைப்பைச் சரிபார்க்கவும்.',
+    'photo.errAnalyze': "இது நிறைவடையவில்லை. மீண்டும் முயற்சிக்கவும்.",
   },
 });

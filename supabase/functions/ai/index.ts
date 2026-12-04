@@ -10,6 +10,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const GOOGLE = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const REVISION = '2026-05-20';
+const MODELS_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MAX_BODY_BYTES = 12 * 1024 * 1024; // photos are sent inline; this is well above a phone photo after resizing
 
 const cors = {
@@ -47,10 +48,22 @@ Deno.serve(async (req) => {
     return fail(400, 'Bad request.');
   }
 
-  const upstream = await fetch(GOOGLE, {
+  // A body with "contents" is a generateContent request (photo scans: it answers sooner). The model name is checked because it
+  // becomes part of the address.
+  let url = GOOGLE;
+  let payload = body;
+  const b = body as { model?: unknown; contents?: unknown } | null;
+  if (b?.contents) {
+    if (typeof b.model !== 'string' || !/^[a-z0-9][a-z0-9.-]*$/.test(b.model)) return fail(400, 'Bad request.');
+    const { model, ...rest } = b;
+    url = `${MODELS_URL}/${model}:generateContent`;
+    payload = rest;
+  }
+
+  const upstream = await fetch(url, {
     method: 'POST',
     headers: { 'x-goog-api-key': googleKey, 'Content-Type': 'application/json', 'Api-Revision': REVISION },
-    body: JSON.stringify(body),
+    body: JSON.stringify(payload),
   });
   return new Response(await upstream.text(), { status: upstream.status, headers: { ...cors, 'Content-Type': 'application/json' } });
 });

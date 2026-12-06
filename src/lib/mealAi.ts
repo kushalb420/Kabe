@@ -12,16 +12,24 @@ import { isBarcode, lookupBarcode } from './openFoodFacts';
 import { AI } from '../config/app';
 import { askJson, callGeminiOnce } from './vision';
 
-/** Photos go to the quickest models, with a short answer (see photoFast.ts). */
-const askPhoto: Ask = (key, input, schema) => {
-  // the quicker address needs the server function from supabase/functions/ai; until it is deployed the proxy uses the old one
-  const quick = key !== PROXY_KEY || AI.serverQuickPhoto;
-  const call = (b: unknown) => {
-    const { model } = b as { model: string };
-    return callGeminiOnce(key, quick ? photoBody(model, input, schema, AI.photoThinking) : { ...(b as object), generation_config: { thinking_level: thinkingFor(model, AI.photoThinking) } });
+/**
+ * Requests to the quickest models, through the quicker address (see photoFast.ts). A model that is busy is asked again at once,
+ * a slow one is joined by a second and third after `hedgeMs`, and the first usable answer wins.
+ */
+const quickAsk =
+  (hedgeMs: number, timeoutMs: number, budgetMs: number): Ask =>
+  (key, input, schema) => {
+    // the quicker address needs the server function from supabase/functions/ai; until it is deployed the proxy uses the old one
+    const quick = key !== PROXY_KEY || AI.serverQuickPhoto;
+    const call = (b: unknown) => {
+      const { model } = b as { model: string };
+      return callGeminiOnce(key, quick ? photoBody(model, input, schema, AI.photoThinking) : { ...(b as object), generation_config: { thinking_level: thinkingFor(model, AI.photoThinking) } });
+    };
+    return askJson(key, input, schema, call, PHOTO_MODELS, {}, timeoutMs, { hedgeMs, parallel: 3, budgetMs, rounds: AI.photoRounds, pauseMs: 800 });
   };
-  return askJson(key, input, schema, call, PHOTO_MODELS, {}, AI.photoTimeoutMs, { hedgeMs: AI.photoHedgeMs, parallel: 3, budgetMs: AI.photoBudgetMs, rounds: AI.photoRounds, pauseMs: 800 });
-};
+const askPhoto: Ask = quickAsk(AI.photoHedgeMs, AI.photoTimeoutMs, AI.photoBudgetMs);
+/** Typed and spoken meals, food searches and the like: the same models, with a little more patience before a second one joins. */
+const askText: Ask = quickAsk(AI.textHedgeMs, AI.photoTimeoutMs, AI.photoBudgetMs);
 
 export type MealResult = {
   items: MealItem[];
@@ -33,7 +41,7 @@ type Ask = (key: string, input: unknown, schema: object) => Promise<unknown>;
 
 const AUDIO_PROMPT_NOTE = 'Listen to the recording and treat what you hear as the list of what the person ate or drank. ';
 
-export async function analyzeMealText(key: string, text: string, ask: Ask = askJson): Promise<MealResult> {
+export async function analyzeMealText(key: string, text: string, ask: Ask = askText): Promise<MealResult> {
   const r = parseMeal(await ask(key, buildMealTextPrompt(text), MEAL_SCHEMA));
   return { ...r, items: withStatedAmounts(r.items, text) }; // an amount the person typed is never asked about again
 }
@@ -44,13 +52,13 @@ export async function analyzeMealPhoto(key: string, base64: string, mime: string
   return { ...r, items: m.items };
 }
 
-export async function analyzeMealAudio(key: string, base64: string, mime: string, ask: Ask = askJson): Promise<MealResult> {
+export async function analyzeMealAudio(key: string, base64: string, mime: string, ask: Ask = askText): Promise<MealResult> {
   const prompt = AUDIO_PROMPT_NOTE + buildMealTextPrompt('(the words are in the recording)');
   return parseMeal(await ask(key, [{ type: 'text', text: prompt }, { type: 'audio', data: base64, mime_type: mime }], MEAL_SCHEMA));
 }
 
 /** One food or dish for the search box and other lookups; null when it is not a food. */
-export async function lookupFood(key: string, query: string, ask: Ask = askJson): Promise<Food | null> {
+export async function lookupFood(key: string, query: string, ask: Ask = askText): Promise<Food | null> {
   const q = query.trim();
   if (q.length < 2) return null;
   return parseFood(await ask(key, buildFoodPrompt(q), FOOD_SCHEMA), q);
@@ -60,7 +68,7 @@ export async function lookupFood(key: string, query: string, ask: Ask = askJson)
  * Work an item out again with an extra detail the person added after seeing it ("loose", "only 45 g is paneer").
  * The amount they have set stays; only the nutrition and the note change. Returns null if nothing usable came back.
  */
-export async function refineItem(key: string, item: MealItem, detail: string, ask: Ask = askJson): Promise<MealItem | null> {
+export async function refineItem(key: string, item: MealItem, detail: string, ask: Ask = askText): Promise<MealItem | null> {
   const d = detail.trim();
   if (!d) return null;
   const amount = `${item.count} ${item.unit}`;
@@ -76,7 +84,7 @@ export async function refineItem(key: string, item: MealItem, detail: string, as
  * Replace an item with a different food (the scan got it wrong). The amount in grams stays what it was, so only the food and
  * its nutrition change. Returns null if nothing usable came back.
  */
-export async function swapItem(key: string, item: MealItem, newName: string, ask: Ask = askJson): Promise<MealItem | null> {
+export async function swapItem(key: string, item: MealItem, newName: string, ask: Ask = askText): Promise<MealItem | null> {
   const name = newName.trim().slice(0, 80);
   if (!name) return null;
   const grams = itemGrams(item);
@@ -96,7 +104,7 @@ export async function analyzeMealTextSmart(
   text: string,
   mem: FoodMemory,
   shared: CacheClient | null,
-  ask: Ask = askJson,
+  ask: Ask = askText,
 ): Promise<MealResult & { aiCalls: number }> {
   let { known, unknown } = resolveText(text, mem);
   // a barcode number typed as a food is looked up on the pack database

@@ -60,6 +60,7 @@ export const thinkingFor = (model: string, wanted: string): string => (/lite|gem
 
 /** The same request for Google's generateContent address, from the prompt, picture and schema. */
 export function photoBody(model: string, input: unknown, schema: object, thinking: string) {
-  const parts = (input as { type: string; text?: string; data?: string; mime_type?: string }[]).map((p) => (p.type === 'text' ? { text: p.text } : { inline_data: { mime_type: p.mime_type, data: p.data } }));
+  const list = typeof input === 'string' ? [{ type: 'text', text: input }] : (input as { type: string; text?: string; data?: string; mime_type?: string }[]);
+  const parts = list.map((p) => (p.type === 'text' ? { text: p.text } : { inline_data: { mime_type: p.mime_type, data: p.data } }));
   return { model, contents: [{ parts }], generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema, thinkingConfig: { thinkingLevel: thinkingFor(model, thinking) } } };
 }

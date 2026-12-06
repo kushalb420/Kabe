@@ -85,6 +85,7 @@ void (async () => {
   // the short photo answer becomes ordinary meal items, and the request takes the generateContent shape
   const short = parseMeal(expandPhotoAnswer({ items: [{ n: 'Idli', u: 'idli', c: 4, g: 160, p: [130, 4, 27, 0.5, 0.1, 0, 1], s: 0.9 }, { n: 'Sambar', u: 'g', c: 1, g: 180, p: [60, 3, 9, 2, 0.4, 0, 2], s: 0.8 }] }));
   assert.deepEqual(short.items.map((i) => [i.name, itemGrams(i), itemNutrients(i).kcal]), [['Idli', 160, 208], ['Sambar', 180, 108]]);
+  assert.deepEqual(photoBody('gemini-3.5-flash-lite', 'hello', {}, 'minimal').contents[0].parts, [{ text: 'hello' }], 'typed text is one part');
   const req = photoBody('gemini-3.6-flash', [{ type: 'text', text: 'x' }, { type: 'image', data: 'AA', mime_type: 'image/jpeg' }], {}, 'minimal');
   assert.equal(req.generationConfig.thinkingConfig.thinkingLevel, 'low');
   assert.deepEqual(req.contents[0].parts[1], { inline_data: { mime_type: 'image/jpeg', data: 'AA' } });

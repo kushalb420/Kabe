@@ -1,5 +1,8 @@
 # Changelog
 
+## 7.0.4 update — Faster typed and spoken meals (2026-12-06)
+- Typed meals, spoken meals and food searches now use the same quicker route and models as photos. In a live test six typed meals took 1 to 2.4 seconds, one request each (before: often 10 to 30 seconds or more).
+
 ## 7.0.4 update — Faster photo scans (2026-12-04)
 - **Shorter answer from the AI:** a photo is now answered in a compact form, so it arrives sooner. The quickest small models are asked first, a second and third join if the first is slow, and a model that has used its daily free limit is left alone.
 - **Smaller upload:** the website now shrinks the picture before sending it; the phone compresses it more.

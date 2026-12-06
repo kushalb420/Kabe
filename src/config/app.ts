@@ -55,6 +55,7 @@ export const AI = {
   hedgeMs: 6000, // a typed meal: ask a second model too after this long
   rounds: 2, // times through the model list; each request counts toward the daily allowance
   photoHedgeMs: 2500, // a photo: a second model joins after this long
+  textHedgeMs: 4000, // typed and spoken meals: a second model joins after this long
   photoRounds: 1, // the list above already comes round twice; at most 8 requests a scan
   photoBudgetMs: 35000, // no new photo attempt starts after this long
   // quickest first (measured). The fast ones are listed twice: asking one again beats waiting for a slow one. gemini-3.6-flash allows only 20 free requests a day, so it is last

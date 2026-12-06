@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.0.4 update — Body measurements (2026-12-06)
+- **Shoulders** added to the measurements, and a choice of **centimetres or inches** (remembered). Type in either; Kabe keeps everything in centimetres inside, so switching shows the same measurement in the other unit.
+- **Saving no longer replaces the day:** saving measurements twice on the same day now adds to what was saved earlier (before, the second save wiped the first, so the history looked like it was starting again).
+- **Body-fat estimate always explains itself:** it shows the numbers it used, says exactly what is still missing (for example Waist, Neck, or Hips for women), and says when the numbers look wrong. Before, it stayed hidden with a general message, and inches typed as centimetres were silently rejected. The height comes from your profile, or can be typed there if you have none.
+- The formula is the US Navy tape method, tested against the Navy inch version of the same formula (agree within one point). It is still an estimate, usually within about 3 to 4 points, and the screen now says how to measure each place.
+
 ## 7.0.4 update — Faster typed and spoken meals (2026-12-06)
 - Typed meals, spoken meals and food searches now use the same quicker route and models as photos. In a live test six typed meals took 1 to 2.4 seconds, one request each (before: often 10 to 30 seconds or more).
 

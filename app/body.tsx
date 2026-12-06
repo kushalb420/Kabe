@@ -1,5 +1,6 @@
 import { Ionicons } from '../src/components/Ionicons';
-import React, { useMemo, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Pressable } from '../src/components/Pressable';
 import { Alert } from '../src/lib/alert';
@@ -11,14 +12,19 @@ import type { Key } from '../src/i18n';
 import { useT } from '../src/i18n/useT';
 import { toDateKey } from '../src/lib/nutrition';
 import { MEASURE_KEYS, MeasureKey, dayIndex, trendSeries, weeklyChange } from '../src/lib/tracker';
-import { navyBodyFat } from '../src/lib/bodyfat';
+import { bodyFatMissing, navyBodyFat } from '../src/lib/bodyfat';
+import { LengthUnit, parseHeight, parseLength, showLength } from '../src/lib/units';
 import { useKabe } from '../src/store/kabe';
 import { useTracker } from '../src/store/tracker';
 import { radius, useColors, useThemedStyles, type Colors } from '../src/theme';
 import { Dots } from '../src/components/Dots';
 import { goBack } from '../src/lib/nav';
 
-const LABEL: Record<MeasureKey, Key> = { waist: 'body.waist', neck: 'body.neck', chest: 'body.chest', hips: 'body.hips', arm: 'body.arm', thigh: 'body.thigh' };
+const UNIT_KEY = 'kabe.bodyUnit.v1';
+const HEIGHT_KEY = 'kabe.bodyHeight.v1';
+const EMPTY = Object.fromEntries(MEASURE_KEYS.map((k) => [k, ''])) as Record<MeasureKey, string>;
+
+const LABEL: Record<MeasureKey, Key> = { shoulders: 'body.shoulders', waist: 'body.waist', neck: 'body.neck', chest: 'body.chest', hips: 'body.hips', arm: 'body.arm', thigh: 'body.thigh' };
 
 export default function Body() {
   const colors = useColors();
@@ -30,7 +36,24 @@ export default function Body() {
   const today = toDateKey(new Date());
   const [tab, setTab] = useState<'weight' | 'measure'>('weight');
   const [kg, setKg] = useState('');
-  const [vals, setVals] = useState<Record<MeasureKey, string>>({ waist: '', neck: '', chest: '', hips: '', arm: '', thigh: '' });
+  const [vals, setVals] = useState<Record<MeasureKey, string>>(EMPTY);
+  const [unit, setUnit] = useState<LengthUnit>('cm');
+  const [heightText, setHeightText] = useState('');
+  useEffect(() => {
+    void AsyncStorage.multiGet([UNIT_KEY, HEIGHT_KEY]).then(([u, h]) => {
+      if (u[1] === 'in' || u[1] === 'cm') setUnit(u[1]);
+      if (h[1]) setHeightText(h[1]);
+    });
+  }, []);
+  const pickUnit = (u: LengthUnit) => {
+    setUnit(u);
+    setVals(EMPTY); // what was typed was in the other unit
+    void AsyncStorage.setItem(UNIT_KEY, u);
+  };
+  const changeHeight = (text: string) => {
+    setHeightText(text);
+    void AsyncStorage.setItem(HEIGHT_KEY, text);
+  };
 
   const recent = useMemo(() => weights.slice(-60), [weights]);
   const trend = useMemo(() => trendSeries(weights).slice(-60), [weights]);
@@ -51,15 +74,20 @@ export default function Body() {
   const saveMeasure = () => {
     const m: { date: string } & Partial<Record<MeasureKey, number>> = { date: today };
     for (const k of MEASURE_KEYS) {
-      const v = parseFloat(vals[k].replace(',', '.'));
-      if (v >= 10 && v <= 250) m[k] = Math.round(v * 10) / 10;
+      if (!vals[k].trim()) continue;
+      const cm = parseLength(vals[k], unit, 10, 250);
+      if (cm === null) {
+        Alert.alert(t('body.checkNumber'), t('body.measureRange', { lo: showLength(10, unit), hi: showLength(250, unit), unit: t(unit === 'cm' ? 'body.unitCm' : 'body.unitIn') }));
+        return;
+      }
+      m[k] = cm;
     }
     if (Object.keys(m).length === 1) {
       Alert.alert(t('body.nothingToSave'), t('body.needOne'));
       return;
     }
     logMeasurement(m);
-    setVals({ waist: '', neck: '', chest: '', hips: '', arm: '', thigh: '' });
+    setVals(EMPTY);
   };
 
   const lastTwo = measurements.slice(-2);
@@ -68,10 +96,13 @@ export default function Body() {
   const [bfSex, setBfSex] = useState<'male' | 'female' | null>(null);
   const sexUsed = bfSex ?? profile?.sex ?? 'male';
   const latestOf = (k: MeasureKey) => measurements.slice().reverse().find((m) => m[k] !== undefined)?.[k];
-  const fat =
-    profile && latestOf('waist') && latestOf('neck')
-      ? navyBodyFat({ sex: sexUsed, heightCm: profile.heightCm, waistCm: latestOf('waist')!, neckCm: latestOf('neck')!, hipsCm: latestOf('hips') })
-      : null;
+  // height: from the profile, or typed here when there is no profile yet
+  const heightCm = profile?.heightCm ?? parseHeight(heightText, unit);
+  const missing = bodyFatMissing({ sex: sexUsed, heightCm, waistCm: latestOf('waist'), neckCm: latestOf('neck'), hipsCm: latestOf('hips') });
+  const fat = missing.length || !heightCm ? null : navyBodyFat({ sex: sexUsed, heightCm, waistCm: latestOf('waist')!, neckCm: latestOf('neck')!, hipsCm: latestOf('hips') });
+  const missingText = missing.map((k) => t(k === 'height' ? 'body.height' : LABEL[k])).join(', ');
+  const usedText = [heightCm ? `${t('body.height')} ${showLength(heightCm, unit)}` : '', ...(['waist', 'neck', ...(sexUsed === 'female' ? ['hips'] : [])] as MeasureKey[]).map((k) => (latestOf(k) ? `${t(LABEL[k])} ${showLength(latestOf(k)!, unit)}` : ''))].filter(Boolean).join(' · ');
+  const unitName = t(unit === 'cm' ? 'body.unitCm' : 'body.unitIn');
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -157,14 +188,22 @@ export default function Body() {
           <>
             <Card style={{ gap: 10 }}>
               <Text style={styles.h2}>{t('body.todayMeasure')}</Text>
+              <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                <Text style={styles.sub}>{t('body.unit')}</Text>
+                {(['cm', 'in'] as const).map((u) => (
+                  <Pressable key={u} onPress={() => pickUnit(u)} style={[styles.sexChip, unit === u && { backgroundColor: colors.primary }]}>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: unit === u ? colors.onPrimary : colors.ink }}>{t(u === 'cm' ? 'body.unitCm' : 'body.unitIn')}</Text>
+                  </Pressable>
+                ))}
+              </View>
               {MEASURE_KEYS.map((k) => (
                 <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <Text style={[styles.rowL, { width: 70 }]}>{t(LABEL[k])}</Text>
+                  <Text style={[styles.rowL, { width: 90 }]}>{t(LABEL[k])}</Text>
                   <TextInput
                     value={vals[k]}
                     onChangeText={(text) => setVals({ ...vals, [k]: text })}
                     keyboardType="decimal-pad"
-                    placeholder={String(measurements.slice().reverse().find((m) => m[k] !== undefined)?.[k] ?? 'cm')}
+                    placeholder={latestOf(k) !== undefined ? showLength(latestOf(k)!, unit) : unitName}
                     placeholderTextColor={colors.inkSoft}
                     style={[styles.input, { flex: 1, minWidth: 0 }]}
                   />
@@ -183,14 +222,22 @@ export default function Body() {
                   </Pressable>
                 ))}
               </View>
+              {profile && <Text style={styles.sub}>{t('body.heightFrom', { h: `${showLength(profile.heightCm, unit)} ${unitName}` })}</Text>}
+              {!profile && (
+                <TextInput value={heightText} onChangeText={changeHeight} placeholder={t('body.heightHint')} placeholderTextColor={colors.inkSoft} style={[styles.input, { width: '100%', fontSize: 15 }]} />
+              )}
               {fat ? (
                 <>
                   <Text style={styles.stat}>{t('body.fatValue', { pct: fat.pct, lo: fat.low, hi: fat.high })}</Text>
                   <Text style={styles.rowL}>{t(`body.fat.${fat.category}` as Key)}</Text>
+                  <Text style={styles.sub}>{t('body.fatUsing', { list: usedText })}</Text>
                 </>
+              ) : missing.length ? (
+                <Text style={styles.sub}>{t('body.fatNeed', { list: missingText })}</Text>
               ) : (
-                <Text style={styles.sub}>{t('body.fatNeed')}</Text>
+                <Text style={styles.sub}>{t('body.fatOdd')}</Text>
               )}
+              <Text style={styles.sub}>{t('body.fatHow')}</Text>
               <Text style={styles.sub}>{t('body.fatNote')}</Text>
             </Card>
 
@@ -206,7 +253,7 @@ export default function Body() {
                     <View key={k} style={styles.row}>
                       <Text style={styles.rowL}>{t(LABEL[k])}</Text>
                       <Text style={styles.rowR}>
-                        {cur} cm{diff !== null ? `  (${fmt(diff)})` : ''}
+                        {showLength(cur, unit)} {unitName}{diff !== null ? `  (${fmt(diff / (unit === 'in' ? 2.54 : 1))})` : ''}
                       </Text>
                     </View>
                   );
@@ -229,7 +276,7 @@ export default function Body() {
                     }
                   >
                     <Text style={styles.rowL}>{m.date}</Text>
-                    <Text style={styles.rowS}>{MEASURE_KEYS.filter((k) => m[k] !== undefined).map((k) => `${t(LABEL[k])} ${m[k]}`).join(' · ')}</Text>
+                    <Text style={styles.rowS}>{MEASURE_KEYS.filter((k) => m[k] !== undefined).map((k) => `${t(LABEL[k])} ${showLength(m[k] as number, unit)}`).join(' · ')}</Text>
                   </Pressable>
                 ))}
                 <Text style={styles.sub}>{t('body.historyHint')}</Text>

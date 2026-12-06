@@ -19,6 +19,16 @@ export function categoryFor(pct: number, sex: 'male' | 'female'): Category {
   return pct < a ? 'essential' : pct < b ? 'athlete' : pct < c ? 'fitness' : pct < d ? 'average' : 'above';
 }
 
+/** What is still needed for an estimate, in the order to ask for it. */
+export function bodyFatMissing(i: { sex: 'male' | 'female'; heightCm?: number | null; waistCm?: number; neckCm?: number; hipsCm?: number }): ('height' | 'waist' | 'neck' | 'hips')[] {
+  const out: ('height' | 'waist' | 'neck' | 'hips')[] = [];
+  if (!i.heightCm) out.push('height');
+  if (!i.waistCm) out.push('waist');
+  if (!i.neckCm) out.push('neck');
+  if (i.sex === 'female' && !i.hipsCm) out.push('hips');
+  return out;
+}
+
 /** All lengths in centimetres. Women also need hips. Returns null for impossible or missing inputs (never a guess). */
 export function navyBodyFat(i: { sex: 'male' | 'female'; heightCm: number; waistCm: number; neckCm: number; hipsCm?: number }): BodyFat | null {
   const { sex, heightCm: h, waistCm: w, neckCm: n } = i;

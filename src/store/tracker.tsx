@@ -8,7 +8,7 @@ import { DEFAULT_REMINDERS, ReminderSettings, sanitizeReminders } from '../lib/r
 import type { Checkin } from '../lib/recovery';
 import { TRACKER_SYNC_KEYS } from '../lib/sync';
 import { Schedule, SuppComposition, addDose, cleanSchedule, dosesDue, dosesTaken, removeDose } from '../lib/supplements';
-import { DayLog, Measurement, WeightEntry, toggleId, upsertMeasurement, upsertWeight } from '../lib/tracker';
+import { DayLog, Measurement, WeightEntry, toggleId, mergeMeasurement, upsertWeight } from '../lib/tracker';
 
 /** A habit or supplement. remind = a daily reminder time; schedule and composition are for supplements (how often, and what one dose holds). */
 export type Named = { id: string; name: string; dose?: string; remind?: { hour: number; minute: number }; schedule?: Schedule; composition?: SuppComposition };
@@ -146,7 +146,7 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
 
   const logWeight = useCallback((date: string, kg: number) => setData((d) => ({ ...d, weights: upsertWeight(d.weights, date, kg) })), []);
   const removeWeight = useCallback((date: string) => setData((d) => ({ ...d, weights: d.weights.filter((w) => w.date !== date) })), []);
-  const logMeasurement = useCallback((m: Measurement) => setData((d) => ({ ...d, measurements: upsertMeasurement(d.measurements, m) })), []);
+  const logMeasurement = useCallback((m: Measurement) => setData((d) => ({ ...d, measurements: mergeMeasurement(d.measurements, m) })), []);
   const removeMeasurement = useCallback((date: string) => setData((d) => ({ ...d, measurements: d.measurements.filter((m) => m.date !== date) })), []);
 
   const addWater = useCallback(

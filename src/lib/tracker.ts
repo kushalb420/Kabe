@@ -1,8 +1,8 @@
 export type WeightEntry = { date: string; kg: number };
-export type Measurement = { date: string; waist?: number; neck?: number; chest?: number; hips?: number; arm?: number; thigh?: number };
+export type Measurement = { date: string; shoulders?: number; waist?: number; neck?: number; chest?: number; hips?: number; arm?: number; thigh?: number };
 export type DayLog = Record<string, string[]>; // date -> ids done
 
-export const MEASURE_KEYS = ['waist', 'neck', 'chest', 'hips', 'arm', 'thigh'] as const;
+export const MEASURE_KEYS = ['shoulders', 'chest', 'waist', 'hips', 'neck', 'arm', 'thigh'] as const;
 export type MeasureKey = (typeof MEASURE_KEYS)[number];
 
 const parseKey = (key: string) => {
@@ -33,6 +33,12 @@ export const upsertWeight = (list: WeightEntry[], date: string, kg: number): Wei
 
 export const upsertMeasurement = (list: Measurement[], m: Measurement): Measurement[] =>
   [...list.filter((x) => x.date !== m.date), m].sort((a, b) => a.date.localeCompare(b.date));
+
+/** Saving a few measurements adds to the day's earlier ones: only the fields typed now change, nothing else is lost. */
+export const mergeMeasurement = (list: Measurement[], m: Measurement): Measurement[] => {
+  const before = list.find((x) => x.date === m.date);
+  return upsertMeasurement(list, before ? { ...before, ...m } : m);
+};
 
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 

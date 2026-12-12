@@ -1,5 +1,6 @@
 import React, { useMemo, useRef } from 'react';
-import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { useLayout } from '../src/lib/useLayout';
 import type Svg from 'react-native-svg';
 import { Dots } from '../src/components/Dots';
 import { RouteStory } from '../src/components/RouteStory';
@@ -19,7 +20,7 @@ export default function RoutePage() {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const { t } = useT();
-  const { width } = useWindowDimensions();
+  const { content: width } = useLayout();
   const ref = useRef<Svg>(null);
   const [note, setNote] = React.useState('');
   const { bg, photo, setBg, setPhoto } = useStoryBg();

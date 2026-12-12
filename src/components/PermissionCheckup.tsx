@@ -131,5 +131,5 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 24 },
   title: { fontSize: 20, fontWeight: '800', color: colors.ink },
   body: { fontSize: 14, color: colors.ink, lineHeight: 20 },
-  card: { borderWidth: BORDER, borderRadius: radius.lg },
+  card: { borderWidth: BORDER, borderRadius: radius.lg, width: '100%', maxWidth: 460, alignSelf: 'center' },
 });

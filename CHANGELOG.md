@@ -1,5 +1,9 @@
 # Changelog
 
+## Website — a proper layout on computers (2026-12-12)
+- On a computer screen (900 px wide or more) the website no longer stretches the phone layout across the window: the app sits in the middle at phone proportions, and the tabs are a menu down its left side.
+- Screens opened over the tabs and their charts use the same width. Phones, narrow windows and the installed app look as before.
+
 ## 7.0.4 update — Body measurements (2026-12-06)
 - **Shoulders** added to the measurements, and a choice of **centimetres or inches** (remembered). Type in either; Kabe keeps everything in centimetres inside, so switching shows the same measurement in the other unit.
 - **Saving no longer replaces the day:** saving measurements twice on the same day now adds to what was saved earlier (before, the second save wiped the first, so the history looked like it was starting again).

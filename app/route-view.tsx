@@ -1,7 +1,8 @@
 import { Ionicons } from '../src/components/Ionicons';
 import { useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { useLayout } from '../src/lib/useLayout';
 import { Pressable } from '../src/components/Pressable';
 import type Svg from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -26,7 +27,7 @@ export default function RouteView() {
   const { t } = useT();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { activities } = useTracker();
-  const { width } = useWindowDimensions();
+  const { content: width } = useLayout();
   const ref = useRef<Svg>(null);
   const [note, setNote] = useState('');
   const { bg, photo, setBg, setPhoto } = useStoryBg();

@@ -1,7 +1,8 @@
 import { Ionicons } from '../src/components/Ionicons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { useLayout } from '../src/lib/useLayout';
 import { Pressable } from '../src/components/Pressable';
 import { Alert } from '../src/lib/alert';
 import { Text, TextInput } from '../src/components/Text';
@@ -30,7 +31,7 @@ export default function Body() {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { content: width } = useLayout();
   const { t } = useT();
   const { weights, measurements, logWeight, removeWeight, logMeasurement, removeMeasurement } = useTracker();
   const today = toDateKey(new Date());

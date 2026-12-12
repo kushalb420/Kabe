@@ -1,7 +1,8 @@
 import { Ionicons } from '../src/components/Ionicons';
 import { isNetworkError } from '../src/lib/netError';
 import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { useLayout } from '../src/lib/useLayout';
 import { Pressable } from '../src/components/Pressable';
 import { Loading } from '../src/components/Loading';
 import { Text } from '../src/components/Text';
@@ -33,7 +34,7 @@ export default function Stats() {
   const { entries, goals, workouts } = k;
   const tk = useTracker();
   const { weights, activities } = tk;
-  const { width } = useWindowDimensions();
+  const { content: width } = useLayout();
   const [period, setPeriod] = useState<Period>(7);
   const [busy, setBusy] = useState(false);
   const [aiText, setAiText] = useState<{ headline: string; summary: string; tip: string } | null>(null);

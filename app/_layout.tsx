@@ -22,6 +22,9 @@ import { TrackerProvider } from '../src/store/tracker';
 import { isDarkColors } from '../src/palette';
 import { ThemeProvider, useTheme } from '../src/theme';
 import { AlertHost } from '../src/components/AlertHost';
+import { DesktopFrame } from '../src/components/DesktopFrame';
+import { useLayout } from '../src/lib/useLayout';
+import { COLUMN, FRAME } from '../src/lib/desktop';
 import { CrashBoundary, CrashOverlay } from '../src/components/CrashScreen';
 import { LoadingScreen } from '../src/components/Loading';
 import { NicknamePrompt } from '../src/components/NicknamePrompt';
@@ -32,6 +35,9 @@ function Shell() {
   const { colors } = useTheme();
   const { ready, welcomed, profile } = useKabe();
   const pathname = usePathname();
+  const { desktop } = useLayout();
+  // on a computer the screens opened over the tabs keep the page's width, with the menu's space left around them
+  const sides = desktop ? (FRAME - COLUMN) / 2 : 0;
   // the first time Kabe opens, show the welcome screen
   useEffect(() => {
     if (ready && !welcomed && pathname !== '/welcome' && pathname !== '/route') router.replace('/welcome'); // /route is a shared route card from a link
@@ -69,8 +75,8 @@ function Shell() {
       <PermissionCheckup />
       <AlertHost />
       {!ready && <LoadingScreen />}
-      <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right', animationDuration: 260, contentStyle: { backgroundColor: colors.bg } }}>
-        <Stack.Screen name="(tabs)" />
+      <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right', animationDuration: 260, contentStyle: { backgroundColor: colors.bg, paddingHorizontal: sides } }}>
+        <Stack.Screen name="(tabs)" options={{ contentStyle: { backgroundColor: colors.bg } }} />
         <Stack.Screen name="welcome" options={{ gestureEnabled: false }} />
         <Stack.Screen name="add-food" options={{ presentation: 'modal' }} />
         <Stack.Screen name="workout" options={{ presentation: 'fullScreenModal' }} />
@@ -116,7 +122,9 @@ export default function RootLayout() {
               <KitchenProvider>
                 <CloudProvider>
                   <CrashBoundary>
-                    <Shell />
+                    <DesktopFrame>
+                      <Shell />
+                    </DesktopFrame>
                   </CrashBoundary>
                 </CloudProvider>
               </KitchenProvider>

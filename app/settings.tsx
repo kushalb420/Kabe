@@ -23,6 +23,7 @@ import { EquipmentPicker } from '../src/components/kitchen/EquipmentPicker';
 import { TargetsCalculator } from '../src/components/TargetsCalculator';
 import { Dots } from '../src/components/Dots';
 import { goBack } from '../src/lib/nav';
+import { hasVideo } from '../src/lib/videoSupport';
 
 /** Everything you can change: language, colours, Today's layout, reminders, about you, backup, privacy. */
 export default function Settings() {
@@ -120,6 +121,7 @@ export default function Settings() {
             onPress={() => router.push('/account')}
           />
         )}
+        {hasVideo() && <LinkRow icon="videocam-outline" title={t('video.link')} sub={t('video.linkSub')} onPress={() => router.push('/demo-video')} />}
         <LinkRow icon="shield-checkmark-outline" title={t('privacy.link')} sub={t('privacy.linkSub')} onPress={() => router.push('/privacy')} />
         <Button
           title={t('me.erase')}

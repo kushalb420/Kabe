@@ -105,7 +105,8 @@
       ],
       "expo-dev-client",
       "expo-sharing",
-      "expo-background-task"
+      "expo-background-task",
+      "expo-video"
     ],
     "backgroundColor": "#FDE186",
     "extra": {

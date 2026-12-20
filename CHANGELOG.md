@@ -1,5 +1,12 @@
 # Changelog
 
+## 7.0.4 update — Demo video screen (2026-12-12)
+- **New: Settings → Demo video.** A 33-second clip bundled with the app, with play and pause, a seek bar you can tap or drag, and swipe the video down to close.
+- Built with expo-video, react-native-gesture-handler and react-native-reanimated: the seek bar and the swipe follow the finger on the UI thread.
+- The clip is the Big Buck Bunny trailer, © 2008 Blender Foundation, CC BY 3.0. The credit is on the screen; the source and licence are in assets/video/CREDITS.md. It adds about 3.9 MB to the app.
+- **Needs a new app build:** expo-video is new native code. An app installed earlier keeps working after an over-the-air update and simply does not show the demo.
+- Checked in the browser. Not yet tried on an Android phone.
+
 ## 7.0.4 update — Body measurements (2026-12-06)
 - **Shoulders** added to the measurements, and a choice of **centimetres or inches** (remembered). Type in either; Kabe keeps everything in centimetres inside, so switching shows the same measurement in the other unit.
 - **Saving no longer replaces the day:** saving measurements twice on the same day now adds to what was saved earlier (before, the second save wiped the first, so the history looked like it was starting again).

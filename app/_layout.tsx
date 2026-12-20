@@ -99,6 +99,8 @@ function Shell() {
         <Stack.Screen name="daily" options={{ presentation: 'modal' }} />
         <Stack.Screen name="edit-entry" options={{ presentation: 'modal' }} />
         <Stack.Screen name="save-meal" options={{ presentation: 'modal' }} />
+        {/* see-through, so swiping it down shows the screen underneath */}
+        <Stack.Screen name="demo-video" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
       </Stack>
     </NavThemeProvider>
   );
